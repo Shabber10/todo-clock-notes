@@ -1,33 +1,43 @@
 # ConsisTrack (ChronoTrack Todo)
 
-A smart productivity, habit, goal, and time-tracking Android application with native full-screen alarms, Pomodoro focus mode, and app-blocking support.
+A smart productivity, habit, goal, and time-tracking Android application built with React Native (Expo) and native Kotlin modules for full-screen alarms, Pomodoro focus mode, and app-blocking support.
 
-## Repository Structure
+## Project Structure
 
 ```text
 .
-├── ChronoTrack/          # Primary React Native (Expo) + Native Android app
-│   ├── android/          # Native Android Gradle project, Kotlin alarm & app-lock modules
-│   ├── apk/              # Built release APK output(s)
-│   ├── assets/           # App icons & splash assets
-│   └── src/              # TypeScript source (components, context, database, screens, services)
-└── web-legacy/           # Earlier incomplete Vite + Express web prototype
+├── android/              # Native Android Gradle project & Kotlin modules (alarms, app-lock)
+├── apk/                  # Release APK output (ConsisTrack-v2.0.apk)
+├── assets/               # App icons & splash assets
+├── src/                  # TypeScript source
+│   ├── __tests__/        # Unit tests
+│   ├── components/       # Reusable UI & modal components
+│   ├── context/          # App state context
+│   ├── database/         # SQLite persistence layer
+│   ├── screens/          # App screens (Today, Track, Goals, Habits, Settings, Permissions)
+│   ├── services/         # Alarm, analytics, app-lock, measurement, and permissions services
+│   ├── theme/            # Color palette & theme tokens
+│   ├── types/            # Shared TypeScript interfaces
+│   └── utils/            # Date/time helpers
+├── App.tsx               # App entry & navigation
+├── app.json              # Expo configuration
+├── index.ts              # Root entry point
+└── package.json          # Dependencies & scripts
 ```
 
-## Mobile App Commands (`ChronoTrack/`)
+## Commands
 
 ```bash
-cd ChronoTrack
 npm install
 npm run typecheck
 npm test
 ```
 
-### Building a Slim Release APK
+### Building the Release APK
 
 ```bash
-cd ChronoTrack/android
+cd android
 ./gradlew assembleRelease
 ```
 
-Release APKs are split by ABI (`arm64-v8a` and `armeabi-v7a`) with R8 minification, resource shrinking, and compressed native libraries enabled.
+Release builds produce a single `arm64-v8a` + `armeabi-v7a` APK with R8 minification, resource shrinking, and compressed native libraries enabled.

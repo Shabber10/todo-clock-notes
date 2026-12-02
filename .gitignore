@@ -6,6 +6,7 @@ node_modules/
 # Production builds
 dist/
 dist-ssr/
+web-build/
 build/
 **/build/
 
@@ -15,10 +16,10 @@ build/
 !.env.example
 
 # Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+pnpm-debug.*
 
 # Editor & OS files
 .DS_Store
@@ -29,15 +30,22 @@ Thumbs.db
 
 # Expo / React Native
 .expo/
-*/.expo/
+expo-env.d.ts
+.metro-health-check*
+*.tsbuildinfo
+*.orig.*
 *.jks
 *.p8
 *.p12
 *.key
+*.pem
 *.mobileprovision
-*.orig.*
 .kotlin/
 */.kotlin/
+
+# APKs (keep only release APKs in apk/)
+*.apk
+!apk/*.apk
 
 # Android build artifacts & private keys
 .gradle/
@@ -47,3 +55,6 @@ Thumbs.db
 *.iml
 *.hprof
 **/app/build/
+
+# Generated native folders
+/ios
