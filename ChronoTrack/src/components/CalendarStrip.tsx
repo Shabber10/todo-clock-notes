@@ -8,7 +8,8 @@ import { Palette } from '../theme/colors';
 export const CalendarStrip: React.FC = () => {
   const { selectedDate, setSelectedDate, settings } = useApp();
   const currentDate = parseISO(selectedDate);
-  const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 });
+  const weekStartsOn = settings.firstDayOfWeek === 'Sunday' ? 0 : 1;
+  const weekStart = startOfWeek(currentDate, { weekStartsOn });
   const isDark = settings.theme === 'dark';
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
@@ -97,8 +98,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    paddingHorizontal: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
     borderBottomWidth: 1.5,
     position: 'relative',
   },
@@ -124,7 +125,10 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.glass.darkBorderSpecular,
   },
   arrowButton: {
-    padding: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   daysRow: {
     flex: 1,
@@ -133,12 +137,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dayCard: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    width: 44,
-    height: 66,
-    borderRadius: 18,
-    paddingVertical: 5,
+    maxWidth: 48,
+    minWidth: 32,
+    height: 64,
+    borderRadius: 16,
+    paddingVertical: 4,
+    marginHorizontal: 1,
   },
   lightSelectedDayCard: {
     backgroundColor: '#2563EB',
@@ -170,13 +177,13 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.neon.cyan,
   },
   dayName: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontSize: 11,
+    fontWeight: '700',
     textTransform: 'uppercase',
   },
   dayNumber: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 17,
+    fontWeight: '800',
     marginTop: 2,
   },
   selectedText: {

@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { Ionicons } from '@expo/vector-icons';
 import { Palette } from '../theme/colors';
 import { ClayButton } from '../components/ClayButton';
+import { HabitConsistencyHeatmap } from '../components/HabitConsistencyHeatmap';
 
 export const HabitsScreen: React.FC = () => {
   const { habits, settings, toggleHabit } = useApp();
@@ -19,6 +20,9 @@ export const HabitsScreen: React.FC = () => {
           Tap checkmark to record today's habit and build your streak
         </Text>
       </View>
+
+      {/* 365-Day Consistency Heatmap Grid */}
+      <HabitConsistencyHeatmap habits={habits} isDark={isDark} />
 
       {habits.length === 0 ? (
         <View style={styles.emptyContainer}>

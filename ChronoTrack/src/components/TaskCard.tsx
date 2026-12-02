@@ -6,17 +6,19 @@ import { useApp } from '../context/AppContext';
 import { Palette } from '../theme/colors';
 import { PulseGlow } from './PulseGlow';
 import { ClayButton } from './ClayButton';
+import { formatTimeDisplay } from '../utils/timeUtils';
 
 interface TaskCardProps {
   occurrence: TaskOccurrence;
 }
 
 export const TaskCard: React.FC<TaskCardProps> = ({ occurrence }) => {
-  const { settings, setSelectedOccurrenceForProgress, currentTimeMinutes, selectedDate } = useApp();
+  const { settings, setSelectedOccurrenceForProgress, currentTimeMinutes, selectedDate, openPomodoro } = useApp();
   const isDark = settings.theme === 'dark';
   const { task, status, progressPercentage, actualDisplay, scheduledStart, scheduledEnd } = occurrence;
 
   const isCompleted = status === 'completed';
+  const isCancelled = status === 'cancelled';
 
   // Compute effective dynamic status based on real mobile clock time
   const now = new Date();
@@ -35,10 +37,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({ occurrence }) => {
   const startMins = (sh || 0) * 60 + (sm || 0);
   const endMins = (eh || 0) * 60 + (em || 0);
 
-  let effectiveStatus: 'completed' | 'ongoing' | 'overdue' | 'upcoming' = 'upcoming';
+  let effectiveStatus: 'completed' | 'cancelled' | 'ongoing' | 'overdue' | 'upcoming' = 'upcoming';
 
   if (isCompleted) {
     effectiveStatus = 'completed';
+  } else if (isCancelled) {
+    effectiveStatus = 'cancelled';
   } else if (isToday) {
     if (status === 'in_progress') {
       effectiveStatus = 'ongoing';
@@ -74,6 +78,44 @@ export const TaskCard: React.FC<TaskCardProps> = ({ occurrence }) => {
 
   const priorityStyle = getPriorityBadge();
 
+  const renderStatusPill = () => {
+    switch (effectiveStatus) {
+      case 'completed':
+        return (
+          <View style={[styles.statusPill, isDark ? styles.darkCompletedPill : styles.completedPill]}>
+            <Text style={[styles.completedText, isDark && styles.darkCompletedText]}>Completed</Text>
+            <Ionicons name="checkmark-circle" size={13} color={Palette.neon.emeraldBright} style={{ marginLeft: 3 }} />
+          </View>
+        );
+      case 'cancelled':
+        return (
+          <View style={[styles.statusPill, isDark ? styles.darkOverduePill : styles.overduePill]}>
+            <Text style={[styles.overdueText, isDark && styles.darkOverdueText]}>Cancelled</Text>
+          </View>
+        );
+      case 'ongoing':
+        return (
+          <View style={[styles.statusPill, isDark ? styles.darkOngoingPill : styles.ongoingPill]}>
+            <View style={styles.ongoingDot} />
+            <Text style={[styles.ongoingText, isDark && styles.darkOngoingText]}>Ongoing</Text>
+          </View>
+        );
+      case 'overdue':
+        return (
+          <View style={[styles.statusPill, isDark ? styles.darkOverduePill : styles.overduePill]}>
+            <Text style={[styles.overdueText, isDark && styles.darkOverdueText]}>Ended</Text>
+          </View>
+        );
+      case 'upcoming':
+      default:
+        return (
+          <View style={[styles.statusPill, isDark ? styles.darkUpcomingPill : styles.upcomingPill]}>
+            <Text style={[styles.upcomingText, isDark && styles.darkUpcomingText]}>Upcoming</Text>
+          </View>
+        );
+    }
+  };
+
   return (
     <PulseGlow active={isOngoing} glowColor={Palette.neon.cyan} borderRadius={18} style={{ marginHorizontal: 16, marginBottom: 12 }}>
       <TouchableOpacity
@@ -89,14 +131,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({ occurrence }) => {
           { borderLeftColor: categoryColor, borderLeftWidth: 4 }
         ]}
       >
-        {/* Top Specular Edge */}
         <View style={[styles.specularLine, isDark ? styles.darkSpecular : styles.lightSpecular]} />
 
         {/* Top Row: Time, Category & Priority */}
         <View style={styles.topRow}>
           <View style={styles.timeCategory}>
             <Text style={[styles.timeText, isDark ? styles.darkSub : styles.lightSub]}>
-              {scheduledStart} – {scheduledEnd}
+              {formatTimeDisplay(scheduledStart, settings.timeFormat)} – {formatTimeDisplay(scheduledEnd, settings.timeFormat)}
             </Text>
             <View style={[styles.badge, { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)', borderColor: categoryColor, borderWidth: 0.5 }]}>
               <Text style={[styles.badgeText, { color: categoryColor }]}>
@@ -110,26 +151,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ occurrence }) => {
             </View>
           </View>
 
-          {/* Status Pill with Glowing Badge */}
-          {effectiveStatus === 'completed' ? (
-            <View style={[styles.statusPill, isDark ? styles.darkCompletedPill : styles.completedPill]}>
-              <Text style={[styles.completedText, isDark && styles.darkCompletedText]}>Completed</Text>
-              <Ionicons name="checkmark-circle" size={13} color={Palette.neon.emeraldBright} style={{ marginLeft: 3 }} />
-            </View>
-          ) : effectiveStatus === 'ongoing' ? (
-            <View style={[styles.statusPill, isDark ? styles.darkOngoingPill : styles.ongoingPill]}>
-              <View style={styles.ongoingDot} />
-              <Text style={[styles.ongoingText, isDark && styles.darkOngoingText]}>Ongoing</Text>
-            </View>
-          ) : effectiveStatus === 'overdue' ? (
-            <View style={[styles.statusPill, isDark ? styles.darkOverduePill : styles.overduePill]}>
-              <Text style={[styles.overdueText, isDark && styles.darkOverdueText]}>Ended</Text>
-            </View>
-          ) : (
-            <View style={[styles.statusPill, isDark ? styles.darkUpcomingPill : styles.upcomingPill]}>
-              <Text style={[styles.upcomingText, isDark && styles.darkUpcomingText]}>Upcoming</Text>
-            </View>
-          )}
+          {renderStatusPill()}
         </View>
 
         {/* Title & Target Row */}
@@ -141,25 +163,56 @@ export const TaskCard: React.FC<TaskCardProps> = ({ occurrence }) => {
             <Text style={[styles.targetText, isDark ? styles.darkSub : styles.lightSub]}>
               {actualDisplay || 'Not started'}
             </Text>
+            {task.lockApps && (task.lockedApps?.length || 0) > 0 && !isCompleted && !isCancelled && (
+              <View style={styles.lockBadgeRow}>
+                <Ionicons
+                  name="lock-closed"
+                  size={11}
+                  color={isDark ? Palette.neon.cyan : '#0D9488'}
+                />
+                <Text
+                  style={[
+                    styles.lockBadgeText,
+                    { color: isDark ? Palette.neon.cyan : '#0D9488' },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Locks {task.lockedApps?.length} {task.lockedApps?.length === 1 ? 'app' : 'apps'}
+                </Text>
+              </View>
+            )}
           </View>
 
-          {/* 3D Tactile Clay Action Button with Spring Physics */}
-          <ClayButton
-            testID={`btn-task-action-${occurrence.id}`}
-            accessibilityLabel={`Action for ${task.title}`}
-            onPress={() => setSelectedOccurrenceForProgress(occurrence)}
-            isDark={isDark}
-            borderRadius={18}
-            variant={isCompleted ? 'success' : (isOngoing ? 'accent' : 'secondary')}
-            glowColor={isCompleted ? Palette.neon.emeraldGlow : (isOngoing ? Palette.neon.cyanGlow : undefined)}
-            style={styles.clayActionBtn}
-          >
-            <Ionicons
-              name={isCompleted ? "checkmark" : (isOngoing ? "pause" : "play")}
-              size={16}
-              color={isCompleted ? "#FFFFFF" : (isOngoing ? "#FFFFFF" : (isDark ? "#94A3B8" : "#475569"))}
-            />
-          </ClayButton>
+          <View style={styles.cardActionsRow}>
+            {!isCompleted && !isCancelled && (
+              <TouchableOpacity
+                testID={`btn-quick-pomodoro-${occurrence.id}`}
+                accessibilityLabel={`Start Pomodoro for ${task.title}`}
+                accessibilityRole="button"
+                onPress={() => openPomodoro(occurrence)}
+                style={[styles.quickPomodoroBtn, isDark ? styles.darkQuickPomodoro : styles.lightQuickPomodoro]}
+              >
+                <Ionicons name="timer-outline" size={19} color={isDark ? Palette.neon.cyan : '#2563EB'} />
+              </TouchableOpacity>
+            )}
+
+            <ClayButton
+              testID={`btn-task-action-${occurrence.id}`}
+              accessibilityLabel={`Action for ${task.title}`}
+              onPress={() => setSelectedOccurrenceForProgress(occurrence)}
+              isDark={isDark}
+              borderRadius={21}
+              variant={isCompleted ? 'success' : (isOngoing ? 'accent' : 'secondary')}
+              glowColor={isCompleted ? Palette.neon.emeraldGlow : (isOngoing ? Palette.neon.cyanGlow : undefined)}
+              style={styles.clayActionBtn}
+            >
+              <Ionicons
+                name={isCompleted ? "checkmark" : (isOngoing ? "pause" : "play")}
+                size={18}
+                color={isCompleted ? "#FFFFFF" : (isOngoing ? "#FFFFFF" : (isDark ? "#94A3B8" : "#475569"))}
+              />
+            </ClayButton>
+          </View>
         </View>
 
         {/* Progress Bar with Glowing Accent */}
@@ -228,41 +281,66 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.glass.darkBorderSpecular,
   },
   clayActionBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  quickPomodoroBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+  },
+  lightQuickPomodoro: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#DBEAFE',
+  },
+  darkQuickPomodoro: {
+    backgroundColor: 'rgba(0, 240, 255, 0.08)',
+    borderColor: 'rgba(0, 240, 255, 0.25)',
   },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   timeCategory: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
+    flexWrap: 'wrap',
+    flexShrink: 1,
   },
   timeText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
   },
   badge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 6,
   },
   badgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
   },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: 12,
   },
   completedPill: {
@@ -273,7 +351,7 @@ const styles = StyleSheet.create({
   },
   completedText: {
     color: '#059669',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   darkCompletedText: {
@@ -287,16 +365,16 @@ const styles = StyleSheet.create({
   },
   ongoingText: {
     color: '#2563EB',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   darkOngoingText: {
     color: '#60A5FA',
   },
   ongoingDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
     backgroundColor: '#2563EB',
     marginRight: 4,
   },
@@ -308,19 +386,11 @@ const styles = StyleSheet.create({
   },
   overdueText: {
     color: '#DC2626',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   darkOverdueText: {
     color: '#F87171',
-  },
-  inProgressPill: {
-    backgroundColor: '#EFF6FF',
-  },
-  inProgressText: {
-    color: '#2563EB',
-    fontSize: 11,
-    fontWeight: '700',
   },
   upcomingPill: {
     backgroundColor: '#FFFBEB',
@@ -330,7 +400,7 @@ const styles = StyleSheet.create({
   },
   upcomingText: {
     color: '#D97706',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   darkUpcomingText: {
@@ -343,30 +413,13 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   title: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
   targetText: {
-    fontSize: 12,
+    fontSize: 13,
     marginTop: 2,
-  },
-  actionCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 12,
-  },
-  actionCompleted: {
-    backgroundColor: '#10B981',
-  },
-  actionActive: {
-    backgroundColor: '#DBEAFE',
-  },
-  actionDefault: {
-    backgroundColor: '#F1F5F9',
   },
   progressTrack: {
     height: 4,
@@ -394,5 +447,15 @@ const styles = StyleSheet.create({
   },
   darkSub: {
     color: '#94A3B8',
+  },
+  lockBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
+  lockBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
   },
 });

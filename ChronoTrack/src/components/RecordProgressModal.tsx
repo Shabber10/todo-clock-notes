@@ -8,19 +8,26 @@ import {
   StyleSheet,
   ScrollView,
   Platform,
-  Alert
+  StatusBar,
+  Alert,
+  KeyboardAvoidingView
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { calculateProgress } from '../services/measurementService';
+import { Palette } from '../theme/colors';
 import * as db from '../database/db';
+import { formatTimeDisplay } from '../utils/timeUtils';
+import { playCompletionChime } from '../services/nativeAlarmService';
 
 export const RecordProgressModal: React.FC = () => {
   const {
     selectedOccurrenceForProgress,
     setSelectedOccurrenceForProgress,
     settings,
-    refreshData
+    refreshData,
+    openPomodoro,
+    openEditTask,
   } = useApp();
   const isDark = settings.theme === 'dark';
 
@@ -119,6 +126,10 @@ export const RecordProgressModal: React.FC = () => {
       status
     );
 
+    if (result.isCompleted && settings.completionSound !== false) {
+      playCompletionChime();
+    }
+
     refreshData();
     setSelectedOccurrenceForProgress(null);
   };
@@ -150,7 +161,10 @@ export const RecordProgressModal: React.FC = () => {
       statusBarTranslucent={true}
       onRequestClose={() => setSelectedOccurrenceForProgress(null)}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.overlay}
+      >
         <View style={[styles.sheet, isDark ? styles.darkSheet : styles.lightSheet]}>
           {/* Header */}
           <View style={styles.header}>
@@ -159,10 +173,19 @@ export const RecordProgressModal: React.FC = () => {
                 {task.title}
               </Text>
               <Text style={styles.subtitle}>
-                {task.category?.name} • {selectedOccurrenceForProgress.scheduledStart} - {selectedOccurrenceForProgress.scheduledEnd}
+                {task.category?.name} • {formatTimeDisplay(selectedOccurrenceForProgress.scheduledStart, settings.timeFormat)} - {formatTimeDisplay(selectedOccurrenceForProgress.scheduledEnd, settings.timeFormat)}
               </Text>
             </View>
             <View style={styles.headerActions}>
+              <TouchableOpacity
+                testID="btn-header-edit-task"
+                accessibilityLabel="Edit Task"
+                accessibilityRole="button"
+                onPress={() => openEditTask(selectedOccurrenceForProgress)}
+                style={styles.headerActionBtn}
+              >
+                <Ionicons name="create-outline" size={21} color={isDark ? Palette.neon.cyan : '#0D9488'} />
+              </TouchableOpacity>
               <TouchableOpacity
                 testID="btn-header-delete-task"
                 accessibilityLabel="Delete Task"
@@ -185,6 +208,24 @@ export const RecordProgressModal: React.FC = () => {
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 14 }}>
+            {task.lockApps && (task.lockedApps?.length || 0) > 0 && (
+              <View
+                style={[
+                  styles.lockSummaryBanner,
+                  isDark ? styles.lockSummaryBannerDark : styles.lockSummaryBannerLight,
+                ]}
+              >
+                <Ionicons
+                  name="lock-closed"
+                  size={15}
+                  color={isDark ? Palette.neon.cyan : '#0D9488'}
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={[styles.lockSummaryText, isDark ? styles.darkText : styles.lightText]} numberOfLines={2}>
+                  App Lock ON ({task.lockedApps?.length}): {(task.lockedApps || []).map(a => a.appName).join(', ')}
+                </Text>
+              </View>
+            )}
             {/* 1. Quantity measurement UI */}
             {task.measurementType === 'quantity' && (
               <View style={styles.section}>
@@ -360,6 +401,59 @@ export const RecordProgressModal: React.FC = () => {
 
           </ScrollView>
 
+          {/* Fullscreen Pomodoro Focus Mode Button */}
+          {!showDeleteConfirm && (
+            <TouchableOpacity
+              testID="btn-launch-pomodoro"
+              accessibilityLabel="Launch Full-Screen Pomodoro Focus Mode"
+              accessibilityRole="button"
+              onPress={() => {
+                const occ = selectedOccurrenceForProgress;
+                setSelectedOccurrenceForProgress(null);
+                openPomodoro(occ);
+              }}
+              style={[styles.pomodoroLaunchBtn, isDark ? styles.darkPomodoroBtn : styles.lightPomodoroBtn]}
+            >
+              <Ionicons name="timer" size={18} color={isDark ? Palette.neon.cyan : '#2563EB'} />
+              <Text style={[styles.pomodoroLaunchText, isDark ? { color: Palette.neon.cyan } : { color: '#2563EB' }]}>
+                Start Full-Screen Pomodoro Focus
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {!showDeleteConfirm &&
+            selectedOccurrenceForProgress.status !== 'completed' &&
+            selectedOccurrenceForProgress.status !== 'cancelled' && (
+              <TouchableOpacity
+                testID="btn-cancel-task-occurrence"
+                accessibilityLabel="Cancel Task Occurrence"
+                accessibilityRole="button"
+                onPress={() => {
+                  const occId = selectedOccurrenceForProgress.id;
+                  Alert.alert(
+                    'Cancel Task?',
+                    `Cancel "${task.title}" and remove any active app locks for this task?`,
+                    [
+                      { text: 'Keep Task', style: 'cancel' },
+                      {
+                        text: 'Cancel Task',
+                        style: 'destructive',
+                        onPress: () => {
+                          db.cancelOccurrenceInDb(occId);
+                          refreshData();
+                          setSelectedOccurrenceForProgress(null);
+                        },
+                      },
+                    ]
+                  );
+                }}
+                style={[styles.cancelTaskBtn, isDark ? styles.darkCancelTaskBtn : styles.lightCancelTaskBtn]}
+              >
+                <Ionicons name="close-circle-outline" size={18} color="#D97706" />
+                <Text style={styles.cancelTaskText}>Cancel Task & Unlock Apps</Text>
+              </TouchableOpacity>
+            )}
+
           {/* Action Buttons: Delete and Save Progress pinned at bottom */}
           {showDeleteConfirm ? (
             <View style={[styles.confirmDeleteContainer, isDark ? styles.darkConfirmContainer : styles.lightConfirmContainer]}>
@@ -419,7 +513,7 @@ export const RecordProgressModal: React.FC = () => {
             </View>
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -432,7 +526,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     flex: 1,
-    marginTop: 120,
+    marginTop: Platform.OS === 'android' ? Math.max((StatusBar.currentHeight || 0) + 24, 60) : 60,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 20,
@@ -699,11 +793,12 @@ const styles = StyleSheet.create({
   },
   deleteBtn: {
     flex: 1,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 14,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
   },
   lightDeleteBtn: {
@@ -716,22 +811,23 @@ const styles = StyleSheet.create({
   },
   deleteBtnText: {
     color: '#EF4444',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
   },
   saveBtn: {
     flex: 1.4,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#2563EB',
     paddingVertical: 14,
-    borderRadius: 14,
+    borderRadius: 16,
     elevation: 3,
   },
   saveBtnText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
   },
   lightText: {
@@ -739,5 +835,74 @@ const styles = StyleSheet.create({
   },
   darkText: {
     color: '#F8FAFC',
+  },
+  pomodoroLaunchBtn: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 13,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    marginTop: 10,
+    gap: 8,
+  },
+  lightPomodoroBtn: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  darkPomodoroBtn: {
+    backgroundColor: 'rgba(0, 240, 255, 0.08)',
+    borderColor: 'rgba(0, 240, 255, 0.25)',
+  },
+  pomodoroLaunchText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  lockSummaryBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+    borderWidth: 1,
+  },
+  lockSummaryBannerLight: {
+    backgroundColor: '#F0FDFA',
+    borderColor: '#99F6E4',
+  },
+  lockSummaryBannerDark: {
+    backgroundColor: 'rgba(0, 240, 255, 0.08)',
+    borderColor: 'rgba(0, 240, 255, 0.25)',
+  },
+  lockSummaryText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    flex: 1,
+  },
+  cancelTaskBtn: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    marginTop: 8,
+    gap: 8,
+  },
+  lightCancelTaskBtn: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  darkCancelTaskBtn: {
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderColor: 'rgba(245, 158, 11, 0.3)',
+  },
+  cancelTaskText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#D97706',
   },
 });

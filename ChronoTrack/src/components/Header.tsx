@@ -170,20 +170,6 @@ const styles = StyleSheet.create({
     padding: 5,
     borderRadius: 8,
   },
-  themeToggleBtn: {
-    padding: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginLeft: 4,
-  },
-  lightThemeBtn: {
-    backgroundColor: '#F1F5F9',
-    borderColor: '#E2E8F0',
-  },
-  darkThemeBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-  },
   lightText: {
     color: '#0F172A',
   },

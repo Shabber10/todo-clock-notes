@@ -100,7 +100,7 @@ export const DailySummaryCard: React.FC = () => {
 
         {/* Task Completion Text */}
         <View style={styles.textColumn}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={styles.countHeaderRow}>
             <Text style={[styles.taskCountText, isDark ? styles.darkText : styles.lightText]}>
               {completed} of {total} tasks completed
             </Text>
@@ -138,7 +138,7 @@ export const DailySummaryCard: React.FC = () => {
               </Text>
             </View>
 
-            <View style={[styles.statBox, { marginLeft: 20 }]}>
+            <View style={styles.statBox}>
               <Text style={styles.statLabel}>Actual focus</Text>
               <Text style={[styles.statValue, isDark ? { color: Palette.neon.emeraldBright } : styles.lightText]}>
                 {actualFocusDisplay}
@@ -210,16 +210,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   percentageText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
   },
   textColumn: {
     flex: 1,
+    minWidth: 0,
+  },
+  countHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 6,
   },
   taskCountText: {
     fontSize: 15,
     fontWeight: '700',
-    marginBottom: 6,
+    flexShrink: 1,
   },
   progressBarBackground: {
     height: 6,
@@ -240,9 +249,12 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    flexWrap: 'wrap',
   },
   statLabel: {
-    fontSize: 11,
+    fontSize: 12,
     color: '#94A3B8',
     fontWeight: '500',
   },
@@ -250,7 +262,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   statValue: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     marginTop: 1,
   },

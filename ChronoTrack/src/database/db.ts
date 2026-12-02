@@ -51,7 +51,9 @@ export function initDatabase() {
       measurementConfig TEXT NOT NULL,
       scheduledStart TEXT NOT NULL,
       scheduledEnd TEXT NOT NULL,
-      recurrence TEXT NOT NULL
+      recurrence TEXT NOT NULL,
+      lockApps INTEGER NOT NULL DEFAULT 0,
+      lockedApps TEXT NOT NULL DEFAULT '[]'
     );
 
     CREATE TABLE IF NOT EXISTS occurrences (
@@ -98,6 +100,16 @@ export function initDatabase() {
       value TEXT NOT NULL
     );
   `);
+
+  // Ensure Lock Apps columns exist for upgrades from earlier schemas
+  const taskCols = database.getAllSync<{ name: string }>('PRAGMA table_info(tasks);');
+  const colNames = new Set(taskCols.map(c => c.name));
+  if (!colNames.has('lockApps')) {
+    database.execSync('ALTER TABLE tasks ADD COLUMN lockApps INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!colNames.has('lockedApps')) {
+    database.execSync("ALTER TABLE tasks ADD COLUMN lockedApps TEXT NOT NULL DEFAULT '[]';");
+  }
 
   // Ensure default categories exist for task categorization
   const catCount = database.getFirstSync<{ count: number }>('SELECT count(*) as count FROM categories;');
@@ -163,13 +175,24 @@ export function getCategoriesFromDb(): Category[] {
   return database.getAllSync<Category>('SELECT * FROM categories ORDER BY name ASC;');
 }
 
-export function getOccurrencesFromDb(dateStr: string): TaskOccurrence[] {
-  const database = getDatabase();
-  const rawOccurrences = database.getAllSync<any>(
-    'SELECT * FROM occurrences WHERE scheduledDate = ? ORDER BY scheduledStart ASC;',
-    [dateStr]
-  );
+function parseLockedAppsJson(raw: unknown): NonNullable<Task['lockedApps']> {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is { packageName: string; appName: string } =>
+        Boolean(item && typeof item.packageName === 'string' && typeof item.appName === 'string')
+    );
+  } catch {
+    return [];
+  }
+}
 
+function mapOccurrenceRows(
+  database: SQLite.SQLiteDatabase,
+  rawOccurrences: any[]
+): TaskOccurrence[] {
   const categories = getCategoriesFromDb();
   const categoryMap = new Map(categories.map(c => [c.id, c]));
 
@@ -191,7 +214,9 @@ export function getOccurrencesFromDb(dateStr: string): TaskOccurrence[] {
       scheduledStart: rawTask.scheduledStart,
       scheduledEnd: rawTask.scheduledEnd,
       recurrence: rawTask.recurrence,
-      category: cat
+      category: cat,
+      lockApps: Boolean(rawTask.lockApps),
+      lockedApps: parseLockedAppsJson(rawTask.lockedApps),
     };
 
     return {
@@ -210,51 +235,22 @@ export function getOccurrencesFromDb(dateStr: string): TaskOccurrence[] {
   });
 }
 
+export function getOccurrencesFromDb(dateStr: string): TaskOccurrence[] {
+  const database = getDatabase();
+  const rawOccurrences = database.getAllSync<any>(
+    'SELECT * FROM occurrences WHERE scheduledDate = ? ORDER BY scheduledStart ASC;',
+    [dateStr]
+  );
+  return mapOccurrenceRows(database, rawOccurrences);
+}
+
 export function getOccurrencesInRangeFromDb(startDateStr: string, endDateStr: string): TaskOccurrence[] {
   const database = getDatabase();
   const rawOccurrences = database.getAllSync<any>(
     'SELECT * FROM occurrences WHERE scheduledDate >= ? AND scheduledDate <= ? ORDER BY scheduledDate ASC, scheduledStart ASC;',
     [startDateStr, endDateStr]
   );
-
-  const categories = getCategoriesFromDb();
-  const categoryMap = new Map(categories.map(c => [c.id, c]));
-
-  const tasks = database.getAllSync<any>('SELECT * FROM tasks;');
-  const taskMap = new Map(tasks.map(t => [t.id, t]));
-
-  return rawOccurrences.map(row => {
-    const rawTask = taskMap.get(row.taskId) || {};
-    const cat = categoryMap.get(rawTask.categoryId) || DEFAULT_CATEGORIES[0];
-
-    const task: Task = {
-      id: rawTask.id,
-      title: rawTask.title,
-      description: rawTask.description,
-      categoryId: rawTask.categoryId,
-      priority: rawTask.priority,
-      measurementType: rawTask.measurementType,
-      measurementConfig: JSON.parse(rawTask.measurementConfig || '{}'),
-      scheduledStart: rawTask.scheduledStart,
-      scheduledEnd: rawTask.scheduledEnd,
-      recurrence: rawTask.recurrence,
-      category: cat
-    };
-
-    return {
-      id: row.id,
-      taskId: row.taskId,
-      scheduledDate: row.scheduledDate,
-      scheduledStart: row.scheduledStart,
-      scheduledEnd: row.scheduledEnd,
-      status: row.status,
-      progressPercentage: row.progressPercentage,
-      actualData: JSON.parse(row.actualData || '{}'),
-      actualDisplay: row.actualDisplay,
-      completedAt: row.completedAt,
-      task
-    };
-  });
+  return mapOccurrenceRows(database, rawOccurrences);
 }
 
 export function saveOccurrenceProgressInDb(
@@ -311,12 +307,29 @@ export function extendOccurrenceInDb(occurrenceId: string, minutes: number) {
   );
 }
 
+/**
+ * Safely moves overdue unfinished one-time task occurrences to today so they
+ * remain visible without duplicating existing entries for today.
+ */
+export function rollForwardIncompleteOccurrencesInDb(todayStr: string) {
+  const database = getDatabase();
+  database.runSync(
+    `UPDATE occurrences
+     SET scheduledDate = ?, status = 'upcoming'
+     WHERE scheduledDate < ?
+       AND status IN ('upcoming', 'in_progress')
+       AND taskId IN (SELECT id FROM tasks WHERE recurrence = 'one_time')
+       AND taskId NOT IN (SELECT taskId FROM occurrences WHERE scheduledDate = ?);`,
+    [todayStr, todayStr, todayStr]
+  );
+}
+
 
 export function insertNewTaskInDb(task: Task, scheduledDate: string, selectedDays: string[] = []) {
   const database = getDatabase();
   database.runSync(
-    `INSERT INTO tasks (id, title, description, categoryId, priority, measurementType, measurementConfig, scheduledStart, scheduledEnd, recurrence)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+    `INSERT INTO tasks (id, title, description, categoryId, priority, measurementType, measurementConfig, scheduledStart, scheduledEnd, recurrence, lockApps, lockedApps)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
     [
       task.id,
       task.title,
@@ -327,7 +340,9 @@ export function insertNewTaskInDb(task: Task, scheduledDate: string, selectedDay
       JSON.stringify(task.measurementConfig || {}),
       task.scheduledStart,
       task.scheduledEnd,
-      task.recurrence || 'one_time'
+      task.recurrence || 'one_time',
+      task.lockApps ? 1 : 0,
+      JSON.stringify(task.lockedApps || [])
     ]
   );
 
@@ -374,6 +389,63 @@ export function insertNewTaskInDb(task: Task, scheduledDate: string, selectedDay
       ]
     );
   }
+}
+
+export function updateTaskInDb(task: Task, existingOccurrenceId?: string, scheduledDate?: string) {
+  const database = getDatabase();
+  database.runSync(
+    `UPDATE tasks
+     SET title = ?, description = ?, categoryId = ?, priority = ?, measurementType = ?, measurementConfig = ?, scheduledStart = ?, scheduledEnd = ?, recurrence = ?, lockApps = ?, lockedApps = ?
+     WHERE id = ?;`,
+    [
+      task.title,
+      task.description || '',
+      task.categoryId,
+      task.priority,
+      task.measurementType,
+      JSON.stringify(task.measurementConfig || {}),
+      task.scheduledStart,
+      task.scheduledEnd,
+      task.recurrence || 'one_time',
+      task.lockApps ? 1 : 0,
+      JSON.stringify(task.lockedApps || []),
+      task.id,
+    ]
+  );
+
+  if (existingOccurrenceId) {
+    if (scheduledDate && (!task.recurrence || task.recurrence === 'one_time')) {
+      database.runSync(
+        `UPDATE occurrences
+         SET scheduledDate = ?, scheduledStart = ?, scheduledEnd = ?
+         WHERE id = ?;`,
+        [scheduledDate, task.scheduledStart, task.scheduledEnd, existingOccurrenceId]
+      );
+    } else {
+      database.runSync(
+        `UPDATE occurrences
+         SET scheduledStart = ?, scheduledEnd = ?
+         WHERE id = ?;`,
+        [task.scheduledStart, task.scheduledEnd, existingOccurrenceId]
+      );
+    }
+  }
+
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+  database.runSync(
+    `UPDATE occurrences
+     SET scheduledStart = ?, scheduledEnd = ?
+     WHERE taskId = ? AND scheduledDate >= ? AND status NOT IN ('completed', 'cancelled');`,
+    [task.scheduledStart, task.scheduledEnd, task.id, todayStr]
+  );
+}
+
+export function cancelOccurrenceInDb(occurrenceId: string) {
+  const database = getDatabase();
+  database.runSync(
+    `UPDATE occurrences SET status = 'cancelled', completedAt = ? WHERE id = ?;`,
+    [new Date().toISOString(), occurrenceId]
+  );
 }
 
 export function deleteTaskFromDb(taskId: string) {
@@ -471,4 +543,24 @@ export function getAppInstallDate(): string {
     [todayStr]
   );
   return todayStr;
+}
+
+export function getPermissionsSetupCompletedFromDb(): boolean {
+  try {
+    const database = getDatabase();
+    const row = database.getFirstSync<{ value: string }>(
+      "SELECT value FROM app_settings WHERE key = 'permissionsSetupCompleted';"
+    );
+    return row?.value === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setPermissionsSetupCompletedInDb(completed: boolean): void {
+  const database = getDatabase();
+  database.runSync(
+    "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('permissionsSetupCompleted', ?);",
+    [completed ? 'true' : 'false']
+  );
 }

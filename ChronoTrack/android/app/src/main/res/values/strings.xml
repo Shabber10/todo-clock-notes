@@ -1,3 +1,4 @@
 <resources>
   <string name="app_name">ConsisTrack</string>
+  <string name="accessibility_service_description">Used only when Lock Apps is enabled for an active task to detect when a restricted app is opened and show the Stay Focused screen until your task finishes.</string>
 </resources>

@@ -13,7 +13,7 @@ export const TrackScreen: React.FC = () => {
   const [chartType, setChartType] = useState<'bar' | 'trading'>('trading');
   const [chartWidth, setChartWidth] = useState<number>(330);
 
-  const stats = calculatePeriodAnalytics(period, selectedDate);
+  const stats = calculatePeriodAnalytics(period, selectedDate, settings.firstDayOfWeek || 'Monday');
 
   const PERIODS: { key: 'daily' | 'weekly' | 'monthly' | 'yearly'; label: string }[] = [
     { key: 'daily', label: 'Daily' },
@@ -474,28 +474,12 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   metricCard: {
-    width: '48%',
+    flex: 1,
+    minWidth: '45%',
+    maxWidth: '49%',
     borderRadius: 18,
     padding: 14,
     borderWidth: 1.5,
-  },
-  lightMetricCard: {
-    backgroundColor: Palette.glass.light,
-    borderColor: Palette.glass.lightBorder,
-    shadowColor: '#64748B',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  darkMetricCard: {
-    backgroundColor: Palette.glass.dark,
-    borderColor: Palette.glass.darkBorder,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 4,
   },
   metricLabel: {
     fontSize: 11,
@@ -523,24 +507,6 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1.5,
     marginBottom: 14,
-  },
-  lightSectionCard: {
-    backgroundColor: Palette.glass.light,
-    borderColor: Palette.glass.lightBorder,
-    shadowColor: '#64748B',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  darkSectionCard: {
-    backgroundColor: Palette.glass.dark,
-    borderColor: Palette.glass.darkBorder,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    elevation: 6,
   },
   sectionTitleRow: {
     flexDirection: 'row',

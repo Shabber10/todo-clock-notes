@@ -30,6 +30,11 @@ export interface Subtask {
   completed: boolean;
 }
 
+export interface LockedAppInfo {
+  packageName: string;
+  appName: string;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -48,6 +53,8 @@ export interface Task {
   scheduledEnd: string;
   recurrence?: 'one_time' | 'daily' | 'weekdays' | 'weekly' | 'monthly';
   category?: Category;
+  lockApps?: boolean;
+  lockedApps?: LockedAppInfo[];
 }
 
 export interface TaskOccurrence {

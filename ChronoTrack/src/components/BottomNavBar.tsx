@@ -28,7 +28,7 @@ export const BottomNavBar: React.FC = () => {
       >
         <Ionicons
           name={activeTab === 'today' ? 'calendar' : 'calendar-outline'}
-          size={22}
+          size={24}
           color={activeTab === 'today' ? activeColor : inactiveColor}
         />
         <Text style={[styles.navText, { color: activeTab === 'today' ? activeColor : inactiveColor }]}>
@@ -48,7 +48,7 @@ export const BottomNavBar: React.FC = () => {
       >
         <Ionicons
           name={activeTab === 'track' ? 'bar-chart' : 'bar-chart-outline'}
-          size={22}
+          size={24}
           color={activeTab === 'track' ? activeColor : inactiveColor}
         />
         <Text style={[styles.navText, { color: activeTab === 'track' ? activeColor : inactiveColor }]}>
@@ -65,32 +65,32 @@ export const BottomNavBar: React.FC = () => {
           onPress={() => setIsAddTaskModalOpen(true)}
           isDark={isDark}
           variant="accent"
-          borderRadius={28}
+          borderRadius={29}
           glowColor={Palette.neon.cyanGlow}
           style={styles.centerClayBtn}
         >
-          <Ionicons name="add" size={30} color="#FFFFFF" />
+          <Ionicons name="add" size={32} color="#FFFFFF" />
         </ClayButton>
       </View>
 
-      {/* 4. Goals Tab */}
+      {/* 4. Habits Tab */}
       <TouchableOpacity
-        testID="btn-tab-goals"
-        accessibilityLabel="Goals Tab"
+        testID="btn-tab-habits"
+        accessibilityLabel="Habits Tab"
         accessibilityRole="tab"
-        accessibilityState={{ selected: activeTab === 'goals' }}
-        onPress={() => setActiveTab('goals')}
+        accessibilityState={{ selected: activeTab === 'habits' || activeTab === 'goals' }}
+        onPress={() => setActiveTab('habits')}
         style={styles.navItem}
       >
         <Ionicons
-          name={activeTab === 'goals' ? 'disc' : 'disc-outline'}
-          size={22}
-          color={activeTab === 'goals' ? activeColor : inactiveColor}
+          name={(activeTab === 'habits' || activeTab === 'goals') ? 'flame' : 'flame-outline'}
+          size={24}
+          color={(activeTab === 'habits' || activeTab === 'goals') ? activeColor : inactiveColor}
         />
-        <Text style={[styles.navText, { color: activeTab === 'goals' ? activeColor : inactiveColor }]}>
-          Goals
+        <Text style={[styles.navText, { color: (activeTab === 'habits' || activeTab === 'goals') ? activeColor : inactiveColor }]}>
+          Habits
         </Text>
-        {activeTab === 'goals' && <View style={[styles.activeDot, { backgroundColor: activeColor }]} />}
+        {(activeTab === 'habits' || activeTab === 'goals') && <View style={[styles.activeDot, { backgroundColor: activeColor }]} />}
       </TouchableOpacity>
 
       {/* 5. Settings Tab */}
@@ -104,7 +104,7 @@ export const BottomNavBar: React.FC = () => {
       >
         <Ionicons
           name={(activeTab === 'settings' || activeTab === 'profile') ? 'settings' : 'settings-outline'}
-          size={22}
+          size={24}
           color={(activeTab === 'settings' || activeTab === 'profile') ? activeColor : inactiveColor}
         />
         <Text style={[styles.navText, { color: (activeTab === 'settings' || activeTab === 'profile') ? activeColor : inactiveColor }]}>
@@ -121,8 +121,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    height: Platform.OS === 'ios' ? 84 : 66,
-    paddingBottom: Platform.OS === 'ios' ? 20 : 6,
+    height: Platform.OS === 'ios' ? 88 : 74,
+    paddingBottom: Platform.OS === 'ios' ? 22 : 12,
     borderTopWidth: 1.5,
     position: 'relative',
   },
@@ -163,25 +163,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   navText: {
-    fontSize: 10,
+    fontSize: 11.5,
     fontWeight: '700',
     marginTop: 2,
     letterSpacing: -0.2,
   },
   activeDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
     marginTop: 2,
   },
   centerButtonWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -22,
+    marginTop: -24,
   },
   centerClayBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
   },
 });

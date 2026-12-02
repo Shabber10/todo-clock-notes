@@ -90,14 +90,14 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
   taskCountBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 14,
     borderWidth: 1,
   },
   lightCountBadge: {
@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0, 240, 255, 0.25)',
   },
   taskCountText: {
-    fontSize: 11,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   emptyContainer: {
@@ -135,20 +135,21 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0, 240, 255, 0.2)',
   },
   emptyTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '800',
     marginTop: 4,
   },
   emptySub: {
-    fontSize: 13,
+    fontSize: 14,
     color: '#94A3B8',
     textAlign: 'center',
     marginTop: 4,
     marginBottom: 18,
   },
   emptyAddBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    borderRadius: 24,
   },
   emptyAddBtnContent: {
     flexDirection: 'row',
@@ -157,7 +158,7 @@ const styles = StyleSheet.create({
   },
   emptyAddBtnText: {
     color: '#FFF',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
   },
   lightText: {

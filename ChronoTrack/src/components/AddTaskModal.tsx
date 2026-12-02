@@ -8,13 +8,25 @@ import {
   StyleSheet,
   ScrollView,
   Platform,
-  Alert
+  StatusBar,
+  Alert,
+  KeyboardAvoidingView,
+  Switch,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
-import { MeasurementType, TaskPriority } from '../types';
+import { LockedAppInfo, MeasurementType, TaskPriority } from '../types';
 import * as db from '../database/db';
 import { MaterialTimePickerModal } from './MaterialTimePickerModal';
+import { AppSelectionModal } from './AppSelectionModal';
+import { addMinutesToHHmm, formatTimeDisplay, parseTimeToMinutes } from '../utils/timeUtils';
+import {
+  clearQuickUnlockForTask,
+  isAccessibilityServiceEnabled,
+  openAccessibilitySettings,
+} from '../services/appLockService';
+import { Palette } from '../theme/colors';
 
 interface DayOption {
   key: string;
@@ -34,7 +46,17 @@ const WEEK_DAYS: DayOption[] = [
 ];
 
 export const AddTaskModal: React.FC = () => {
-  const { isAddTaskModalOpen, setIsAddTaskModalOpen, selectedDate, setSelectedDate, categories, settings, refreshData } = useApp();
+  const {
+    isAddTaskModalOpen,
+    setIsAddTaskModalOpen,
+    editingTaskOccurrence,
+    setEditingTaskOccurrence,
+    selectedDate,
+    setSelectedDate,
+    categories,
+    settings,
+    refreshData,
+  } = useApp();
   const isDark = settings.theme === 'dark';
 
   // Core Form State
@@ -55,6 +77,14 @@ export const AddTaskModal: React.FC = () => {
   // Repeat / Days of week state (all unselected by default)
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
 
+  // Focus & App Restrictions State
+  const [lockApps, setLockApps] = useState(false);
+  const [lockedApps, setLockedApps] = useState<LockedAppInfo[]>([]);
+  const [isAppSelectionOpen, setIsAppSelectionOpen] = useState(false);
+  const [isAccessibilityGranted, setIsAccessibilityGranted] = useState(false);
+  const [showAccessibilityBanner, setShowAccessibilityBanner] = useState(false);
+  const [pendingEnableLockApps, setPendingEnableLockApps] = useState(false);
+
 
   // Time Picker Modal State
   const [isTimePickerOpen, setIsTimePickerOpen] = useState(false);
@@ -72,104 +102,226 @@ export const AddTaskModal: React.FC = () => {
   const selectedMeasurement = MEASUREMENT_TYPES.find(m => m.type === measurementType) || MEASUREMENT_TYPES[0];
   const PRIORITIES: TaskPriority[] = ['low', 'medium', 'high', 'urgent'];
 
-  // Toggle Day Selection
   const toggleDay = (key: string) => {
-    if (selectedDays.includes(key)) {
-      setSelectedDays(selectedDays.filter(d => d !== key));
-    } else {
-      setSelectedDays([...selectedDays, key]);
-    }
+    setSelectedDays(prev =>
+      prev.includes(key) ? prev.filter(d => d !== key) : [...prev, key]
+    );
   };
 
-  // Format Repeat Summary Text
   const getRepeatSummary = () => {
     if (selectedDays.length === 7) return 'Everyday';
     if (selectedDays.length === 0) return 'No repeat (Once)';
-    const isWeekdays = selectedDays.length === 5 && !selectedDays.includes('sun') && !selectedDays.includes('sat');
-    if (isWeekdays) return 'Weekdays (Mon - Fri)';
-    const isWeekends = selectedDays.length === 2 && selectedDays.includes('sun') && selectedDays.includes('sat');
-    if (isWeekends) return 'Weekends (Sat - Sun)';
-    const dayNames = WEEK_DAYS.filter(d => selectedDays.includes(d.key)).map(d => d.fullName.slice(0, 3));
-    return dayNames.join(', ');
+    const hasWeekend = selectedDays.includes('sun') || selectedDays.includes('sat');
+    if (selectedDays.length === 5 && !hasWeekend) return 'Weekdays (Mon - Fri)';
+    if (selectedDays.length === 2 && selectedDays.includes('sun') && selectedDays.includes('sat')) {
+      return 'Weekends (Sat - Sun)';
+    }
+    return WEEK_DAYS
+      .filter(d => selectedDays.includes(d.key))
+      .map(d => d.fullName.slice(0, 3))
+      .join(', ');
   };
 
-  // Format 24h string to 12h display
-  const formatTime12h = (time24: string) => {
-    const parts = time24.split(':');
-    let h = parseInt(parts[0] || '9', 10);
-    const m = parts[1] || '00';
-    const period = h >= 12 ? 'pm' : 'am';
-    h = h % 12;
-    if (h === 0) h = 12;
-    return `${h}:${m} ${period}`;
-  };
+  const displayTime = (time24: string) =>
+    formatTimeDisplay(time24, settings.timeFormat || '12h');
 
-  // Open Time Picker Modal
   const openTimePickerModal = (target: 'start' | 'end') => {
     setTimePickerTarget(target);
     setIsTimePickerOpen(true);
   };
 
-  // Reset Form
   const resetForm = () => {
+    const defaultDuration = settings.defaultTaskDuration || 60;
     setTitle('');
     setDescription('');
     setCategoryId('');
     setPriority(null);
     setStartTime('09:00');
-    setEndTime('10:00');
+    setEndTime(addMinutesToHHmm('09:00', defaultDuration));
     setMeasurementType('quantity');
     setTargetAmount('');
     setUnit('');
-    setPlannedMinutes('');
+    setPlannedMinutes(String(defaultDuration));
     setSelectedDays([]);
+    setLockApps(false);
+    setLockedApps([]);
+    setShowAccessibilityBanner(false);
+    setPendingEnableLockApps(false);
   };
 
   useEffect(() => {
-    if (isAddTaskModalOpen) {
+    if (!isAddTaskModalOpen) return;
+
+    if (editingTaskOccurrence?.task) {
+      const editTask = editingTaskOccurrence.task;
+      setTitle(editTask.title || '');
+      setDescription(editTask.description || '');
+      setCategoryId(editTask.categoryId || '');
+      setPriority(editTask.priority || null);
+      setStartTime(editingTaskOccurrence.scheduledStart || editTask.scheduledStart || '09:00');
+      setEndTime(editingTaskOccurrence.scheduledEnd || editTask.scheduledEnd || '10:00');
+      setMeasurementType(editTask.measurementType || 'quantity');
+      setTargetAmount(
+        editTask.measurementConfig?.target !== undefined
+          ? String(editTask.measurementConfig.target)
+          : ''
+      );
+      setUnit(editTask.measurementConfig?.unit || '');
+      setPlannedMinutes(
+        editTask.measurementConfig?.plannedMinutes !== undefined
+          ? String(editTask.measurementConfig.plannedMinutes)
+          : String(settings.defaultTaskDuration || 60)
+      );
+      if (editTask.recurrence === 'daily') {
+        setSelectedDays(WEEK_DAYS.map(d => d.key));
+      } else if (editTask.recurrence === 'weekdays') {
+        setSelectedDays(['mon', 'tue', 'wed', 'thu', 'fri']);
+      } else if (editTask.recurrence === 'weekly') {
+        const [y, m, d] = (editingTaskOccurrence.scheduledDate || '').split('-').map(Number);
+        const dayKey = y && m && d ? WEEK_DAYS[new Date(y, m - 1, d).getDay()]?.key : 'mon';
+        setSelectedDays(dayKey ? [dayKey] : ['mon']);
+      } else {
+        setSelectedDays([]);
+      }
+      setLockApps(Boolean(editTask.lockApps));
+      setLockedApps(Array.isArray(editTask.lockedApps) ? editTask.lockedApps : []);
+      setShowAccessibilityBanner(false);
+      setPendingEnableLockApps(false);
+    } else {
       resetForm();
     }
-  }, [isAddTaskModalOpen]);
+  }, [isAddTaskModalOpen, editingTaskOccurrence]);
 
-  // Save Task
-  const handleSaveTask = () => {
+  const checkAccessibilityAndSync = async () => {
+    const granted = await isAccessibilityServiceEnabled();
+    setIsAccessibilityGranted(granted);
+    if (granted) {
+      setShowAccessibilityBanner(false);
+      if (pendingEnableLockApps) {
+        setLockApps(true);
+        setPendingEnableLockApps(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!isAddTaskModalOpen) return;
+    checkAccessibilityAndSync();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        checkAccessibilityAndSync();
+      }
+    });
+    return () => sub.remove();
+  }, [isAddTaskModalOpen, pendingEnableLockApps]);
+
+  const handleToggleLockApps = async (nextVal: boolean) => {
+    if (!nextVal) {
+      setLockApps(false);
+      setPendingEnableLockApps(false);
+      setShowAccessibilityBanner(false);
+      return;
+    }
+
+    const granted = await isAccessibilityServiceEnabled();
+    setIsAccessibilityGranted(granted);
+    if (granted) {
+      setLockApps(true);
+      setShowAccessibilityBanner(false);
+      setPendingEnableLockApps(false);
+    } else {
+      setLockApps(false);
+      setPendingEnableLockApps(true);
+      setShowAccessibilityBanner(true);
+    }
+  };
+
+  const closeModal = () => {
+    setEditingTaskOccurrence(null);
+    resetForm();
+    setIsAddTaskModalOpen(false);
+  };
+
+  const buildMeasurementConfig = (type: MeasurementType) => {
+    switch (type) {
+      case 'quantity':
+        return { target: parseFloat(targetAmount) || 1, unit: unit || 'units' };
+      case 'duration':
+        return { plannedMinutes: parseFloat(plannedMinutes) || 60 };
+      case 'checklist':
+        return {
+          subtasks: [
+            { id: 'sub_1', title: 'Phase 1 - Planning', weight: 1, completed: false },
+            { id: 'sub_2', title: 'Phase 2 - Execution', weight: 1, completed: false },
+          ],
+        };
+      case 'rating':
+        return { maxRating: 5 };
+      default:
+        return {};
+    }
+  };
+
+  const handleSaveTask = async () => {
     if (!title.trim()) {
       Alert.alert('Required Field', 'Please enter a task title.');
       return;
     }
 
-    let measurementConfig: any = {};
-    if (measurementType === 'quantity') {
-      measurementConfig = { target: parseFloat(targetAmount) || 1, unit: unit || 'units' };
-    } else if (measurementType === 'duration') {
-      measurementConfig = { plannedMinutes: parseFloat(plannedMinutes) || 60 };
-    } else if (measurementType === 'checklist') {
-      measurementConfig = {
-        subtasks: [
-          { id: 'sub_1', title: 'Phase 1 - Planning', weight: 1, completed: false },
-          { id: 'sub_2', title: 'Phase 2 - Execution', weight: 1, completed: false }
-        ]
-      };
-    } else if (measurementType === 'rating') {
-      measurementConfig = { maxRating: 5 };
+    const accessibilityOk = lockApps ? await isAccessibilityServiceEnabled() : false;
+    const effectiveLockApps = lockApps && accessibilityOk;
+    if (lockApps && !accessibilityOk) {
+      setIsAccessibilityGranted(false);
+      setShowAccessibilityBanner(true);
     }
 
+    const measurementConfig = buildMeasurementConfig(measurementType);
     const finalCategoryId = categoryId || categories[0]?.id || 'cat_1';
-    const finalPriority: TaskPriority = priority || 'medium';
-    const recurrence = selectedDays.length === 7 
-      ? 'daily' 
-      : selectedDays.length === 5 && !selectedDays.includes('sun') && !selectedDays.includes('sat')
-      ? 'weekdays' 
-      : selectedDays.length > 0 
-      ? 'weekly' 
+    const finalPriority: TaskPriority = priority ?? 'medium';
+    const hasWeekend = selectedDays.includes('sun') || selectedDays.includes('sat');
+    const recurrence = selectedDays.length === 7
+      ? 'daily'
+      : selectedDays.length === 5 && !hasWeekend
+      ? 'weekdays'
+      : selectedDays.length > 0
+      ? 'weekly'
       : 'one_time';
+
+    if (editingTaskOccurrence?.task) {
+      const updatedTask = {
+        id: editingTaskOccurrence.task.id,
+        title: title.trim(),
+        description,
+        categoryId: finalCategoryId,
+        priority: finalPriority,
+        measurementType,
+        measurementConfig:
+          measurementType === editingTaskOccurrence.task.measurementType
+            ? { ...editingTaskOccurrence.task.measurementConfig, ...measurementConfig }
+            : measurementConfig,
+        scheduledStart: startTime,
+        scheduledEnd: endTime,
+        recurrence,
+        lockApps: effectiveLockApps,
+        lockedApps,
+      };
+      db.updateTaskInDb(
+        updatedTask as any,
+        editingTaskOccurrence.id,
+        editingTaskOccurrence.scheduledDate
+      );
+      await clearQuickUnlockForTask(editingTaskOccurrence.id);
+      refreshData();
+      closeModal();
+      return;
+    }
 
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const currentMins = now.getHours() * 60 + now.getMinutes();
 
-    const [sh, sm] = startTime.split(':').map(Number);
-    const startMins = (sh || 0) * 60 + (sm || 0);
+    const [sh = 0, sm = 0] = startTime.split(':').map(Number);
+    const startMins = sh * 60 + sm;
 
     const isSchedulingForToday = !selectedDate || selectedDate === todayStr;
     const isPastTimeToday = isSchedulingForToday && startMins <= currentMins;
@@ -183,7 +335,7 @@ export const AddTaskModal: React.FC = () => {
 
     const newTask = {
       id: `tsk_${Date.now()}`,
-      title,
+      title: title.trim(),
       description,
       categoryId: finalCategoryId,
       priority: finalPriority,
@@ -192,26 +344,25 @@ export const AddTaskModal: React.FC = () => {
       scheduledStart: startTime,
       scheduledEnd: endTime,
       recurrence,
+      lockApps: effectiveLockApps,
+      lockedApps,
     };
 
     db.insertNewTaskInDb(newTask as any, targetDate, selectedDays);
     refreshData();
-    resetForm();
-    setIsAddTaskModalOpen(false);
+    closeModal();
 
     if (isPastTimeToday) {
       setSelectedDate(targetDate);
       Alert.alert(
         'Scheduled for Tomorrow',
-        `Since ${formatTime12h(startTime)} has already passed today, this task has been scheduled for tomorrow (${targetDate}).`
+        `Since ${displayTime(startTime)} has already passed today, this task has been scheduled for tomorrow (${targetDate}).`
       );
     }
   };
 
-  // Delete / Cancel Draft Task
   const handleDeleteDraft = () => {
-    resetForm();
-    setIsAddTaskModalOpen(false);
+    closeModal();
   };
 
   return (
@@ -220,22 +371,25 @@ export const AddTaskModal: React.FC = () => {
       animationType="slide"
       transparent={true}
       statusBarTranslucent={true}
-      onRequestClose={() => setIsAddTaskModalOpen(false)}
+      onRequestClose={closeModal}
     >
-      <View style={styles.modalOverlay}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.modalOverlay}
+      >
         <View style={[styles.modalSheet, isDark ? styles.darkSheet : styles.lightSheet]}>
           {/* Header */}
           <View style={styles.headerRow}>
             <View style={styles.headerHandle} />
             <View style={styles.headerTitleRow}>
               <Text style={[styles.modalTitle, isDark ? styles.darkText : styles.lightText]}>
-                Create a Task
+                {editingTaskOccurrence ? 'Edit Task' : 'Create a Task'}
               </Text>
               <TouchableOpacity
                 testID="btn-close-add-task"
                 accessibilityLabel="Close Create Task Modal"
                 accessibilityRole="button"
-                onPress={() => setIsAddTaskModalOpen(false)}
+                onPress={closeModal}
                 style={styles.closeBtn}
               >
                 <Ionicons name="close" size={24} color={isDark ? '#94A3B8' : '#64748B'} />
@@ -309,14 +463,14 @@ export const AddTaskModal: React.FC = () => {
                 </Text>
                 <TouchableOpacity
                   testID="btn-time-start"
-                  accessibilityLabel={`Start time: ${formatTime12h(startTime)}. Tap to select start time.`}
+                  accessibilityLabel={`Start time: ${displayTime(startTime)}. Tap to select start time.`}
                   accessibilityRole="button"
                   onPress={() => openTimePickerModal('start')}
                   style={[styles.timePickerButton, isDark ? styles.darkInput : styles.lightInput]}
                 >
                   <Ionicons name="time-outline" size={18} color="#0D9488" style={{ marginRight: 8 }} />
                   <Text style={[styles.timePickerButtonText, isDark ? styles.darkText : styles.lightText]}>
-                    {formatTime12h(startTime)}
+                    {displayTime(startTime)}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -327,14 +481,14 @@ export const AddTaskModal: React.FC = () => {
                 </Text>
                 <TouchableOpacity
                   testID="btn-time-end"
-                  accessibilityLabel={`End time: ${formatTime12h(endTime)}. Tap to select end time.`}
+                  accessibilityLabel={`End time: ${displayTime(endTime)}. Tap to select end time.`}
                   accessibilityRole="button"
                   onPress={() => openTimePickerModal('end')}
                   style={[styles.timePickerButton, isDark ? styles.darkInput : styles.lightInput]}
                 >
                   <Ionicons name="time-outline" size={18} color="#0D9488" style={{ marginRight: 8 }} />
                   <Text style={[styles.timePickerButtonText, isDark ? styles.darkText : styles.lightText]}>
-                    {formatTime12h(endTime)}
+                    {displayTime(endTime)}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -488,34 +642,175 @@ export const AddTaskModal: React.FC = () => {
               })}
             </View>
 
+            {/* Focus & App Restrictions Section */}
+            <Text style={[styles.label, isDark ? styles.darkLabel : styles.lightLabel, { marginTop: 18 }]}>
+              Focus & App Restrictions
+            </Text>
+            <View
+              style={[
+                styles.lockAppsCard,
+                isDark ? styles.lockAppsCardDark : styles.lockAppsCardLight,
+              ]}
+            >
+              <View style={styles.lockAppsToggleRow}>
+                <View style={styles.lockAppsToggleLeft}>
+                  <View style={[styles.dropdownIconCircle, isDark ? styles.darkIconCircle : styles.lightIconCircle]}>
+                    <Ionicons
+                      name={lockApps ? 'lock-closed' : 'lock-open-outline'}
+                      size={18}
+                      color={isDark ? Palette.neon.cyan : '#0D9488'}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.lockAppsTitle, isDark ? styles.darkText : styles.lightText]}>
+                      Lock Apps
+                    </Text>
+                    <Text style={styles.lockAppsSubtitle}>
+                      {lockApps
+                        ? 'Restrict selected apps while this task runs'
+                        : 'Block distracting apps during this task window'}
+                    </Text>
+                  </View>
+                </View>
 
-            {/* Bottom Action Buttons: Delete and Save (Matching user's image) */}
+                <Switch
+                  testID="switch-lock-apps"
+                  accessibilityLabel="Lock Apps Toggle"
+                  value={lockApps}
+                  onValueChange={handleToggleLockApps}
+                  trackColor={{
+                    false: isDark ? '#334155' : '#CBD5E1',
+                    true: isDark ? 'rgba(0, 240, 255, 0.45)' : 'rgba(13, 148, 136, 0.45)',
+                  }}
+                  thumbColor={lockApps ? (isDark ? Palette.neon.cyan : '#0D9488') : '#FFFFFF'}
+                />
+              </View>
+
+              {(showAccessibilityBanner || (lockApps && !isAccessibilityGranted)) && (
+                <View style={styles.accessibilityWarningBox}>
+                  <View style={styles.accessibilityWarningHeader}>
+                    <Ionicons name="shield-half-outline" size={16} color="#D97706" />
+                    <Text style={styles.accessibilityWarningTitle}>
+                      Accessibility Permission Needed
+                    </Text>
+                  </View>
+                  <Text style={styles.accessibilityWarningBody}>
+                    ConsisTrack needs Android Accessibility Service to detect when you open a restricted app during focus time. It never reads screen content or passwords.
+                  </Text>
+                  <View style={styles.accessibilityActionsRow}>
+                    <TouchableOpacity
+                      testID="btn-grant-accessibility"
+                      onPress={openAccessibilitySettings}
+                      style={styles.grantPermissionBtn}
+                    >
+                      <Ionicons name="settings-outline" size={14} color="#FFFFFF" style={{ marginRight: 6 }} />
+                      <Text style={styles.grantPermissionBtnText}>Grant Permission</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={checkAccessibilityAndSync}
+                      style={styles.recheckPermissionBtn}
+                    >
+                      <Text style={styles.recheckPermissionBtnText}>Recheck</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+
+              {lockApps && (
+                <View style={styles.selectedAppsSection}>
+                  <View style={styles.selectedAppsHeaderRow}>
+                    <Text style={[styles.selectedAppsCountText, isDark ? styles.darkText : styles.lightText]}>
+                      Selected Apps ({lockedApps.length})
+                    </Text>
+                    <TouchableOpacity
+                      testID="btn-select-apps"
+                      accessibilityLabel="Select Apps to Lock"
+                      onPress={() => setIsAppSelectionOpen(true)}
+                      style={styles.selectAppsBtn}
+                    >
+                      <Ionicons name="apps-outline" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
+                      <Text style={styles.selectAppsBtnText}>
+                        {lockedApps.length > 0 ? 'Edit Selected Apps' : 'Select Apps'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {lockedApps.length === 0 ? (
+                    <Text style={styles.noAppsSelectedHint}>
+                      No apps selected yet. Tap "Select Apps" to pick distracting apps to block during this task.
+                    </Text>
+                  ) : (
+                    <View style={styles.selectedAppsChipsWrap}>
+                      {lockedApps.map((app) => (
+                        <View
+                          key={app.packageName}
+                          style={[
+                            styles.selectedAppChip,
+                            isDark ? styles.selectedAppChipDark : styles.selectedAppChipLight,
+                          ]}
+                        >
+                          <Ionicons name="lock-closed" size={12} color={isDark ? Palette.neon.cyan : '#0D9488'} />
+                          <Text
+                            style={[styles.selectedAppChipText, isDark ? styles.darkText : styles.lightText]}
+                            numberOfLines={1}
+                          >
+                            {app.appName}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() =>
+                              setLockedApps((prev) =>
+                                prev.filter((item) => item.packageName !== app.packageName)
+                              )
+                            }
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Ionicons name="close-circle" size={15} color="#94A3B8" />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+
+
+            {/* Bottom Action Buttons: Delete/Cancel and Save */}
             <View style={styles.bottomActionsRow}>
               <TouchableOpacity
                 testID="btn-task-delete"
-                accessibilityLabel="Delete or Cancel Task"
+                accessibilityLabel={editingTaskOccurrence ? 'Cancel Editing Task' : 'Discard Draft Task'}
                 accessibilityRole="button"
                 onPress={handleDeleteDraft}
                 style={[styles.deleteButton, isDark ? styles.deleteButtonDark : styles.deleteButtonLight]}
               >
-                <Ionicons name="trash-outline" size={18} color="#EF4444" style={{ marginRight: 6 }} />
-                <Text style={styles.deleteButtonText}>Delete</Text>
+                <Ionicons
+                  name={editingTaskOccurrence ? 'close-outline' : 'trash-outline'}
+                  size={18}
+                  color="#EF4444"
+                  style={{ marginRight: 6 }}
+                />
+                <Text style={styles.deleteButtonText}>
+                  {editingTaskOccurrence ? 'Cancel' : 'Delete'}
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 testID="btn-task-save"
-                accessibilityLabel="Save Task"
+                accessibilityLabel={editingTaskOccurrence ? 'Update Task' : 'Save Task'}
                 accessibilityRole="button"
                 onPress={handleSaveTask}
                 style={styles.saveButton}
               >
                 <Ionicons name="checkmark" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                <Text style={styles.saveButtonText}>Save</Text>
+                <Text style={styles.saveButtonText}>
+                  {editingTaskOccurrence ? 'Update Task' : 'Save'}
+                </Text>
               </TouchableOpacity>
             </View>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
 
       {/* POPUP MODAL 1: Measurement Method Picker (Does NOT push content down!) */}
       <Modal
@@ -593,10 +888,25 @@ export const AddTaskModal: React.FC = () => {
         onConfirm={(newTime) => {
           if (timePickerTarget === 'start') {
             setStartTime(newTime);
+            if (parseTimeToMinutes(newTime) >= parseTimeToMinutes(endTime)) {
+              setEndTime(addMinutesToHHmm(newTime, settings.defaultTaskDuration || 60));
+            }
           } else {
             setEndTime(newTime);
           }
           setIsTimePickerOpen(false);
+        }}
+      />
+
+      {/* POPUP MODAL 3: Installed App Selection Screen */}
+      <AppSelectionModal
+        visible={isAppSelectionOpen}
+        isDark={isDark}
+        initialSelectedApps={lockedApps}
+        onCancel={() => setIsAppSelectionOpen(false)}
+        onSave={(selected) => {
+          setLockedApps(selected);
+          setIsAppSelectionOpen(false);
         }}
       />
 
@@ -612,7 +922,7 @@ const styles = StyleSheet.create({
   },
   modalSheet: {
     flex: 1,
-    marginTop: 54,
+    marginTop: Platform.OS === 'android' ? Math.max((StatusBar.currentHeight || 0) + 10, 44) : 54,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 16,
@@ -748,12 +1058,14 @@ const styles = StyleSheet.create({
   daysRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     gap: 4,
   },
   dayCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    flex: 1,
+    maxWidth: 42,
+    aspectRatio: 1,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -817,61 +1129,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#0D9488',
     borderColor: '#0D9488',
   },
-  alarmControlCard: {
-    marginTop: 18,
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  lightAlarmCard: {
-    backgroundColor: '#F8FAFC',
-    borderColor: '#E2E8F0',
-  },
-  darkAlarmCard: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
-  },
-  alarmRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(148, 163, 184, 0.2)',
-  },
-  alarmRowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  alarmLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  alarmOptionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 11,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(148, 163, 184, 0.2)',
-  },
-  alarmOptionText: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  alarmOptionRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    maxWidth: '50%',
-  },
-  alarmOptionValue: {
-    fontSize: 12,
-    color: '#0D9488',
-    fontWeight: '600',
-  },
   bottomActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -881,11 +1138,12 @@ const styles = StyleSheet.create({
   },
   deleteButton: {
     flex: 1,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 13,
-    borderRadius: 24,
+    paddingVertical: 14,
+    borderRadius: 26,
   },
   deleteButtonLight: {
     backgroundColor: '#FEE2E2',
@@ -895,22 +1153,23 @@ const styles = StyleSheet.create({
   },
   deleteButtonText: {
     color: '#EF4444',
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '700',
   },
   saveButton: {
     flex: 1.4,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 13,
-    borderRadius: 24,
+    paddingVertical: 14,
+    borderRadius: 26,
     backgroundColor: '#0D9488',
     elevation: 3,
   },
   saveButtonText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '700',
   },
   lightText: {
@@ -994,187 +1253,157 @@ const styles = StyleSheet.create({
     color: '#0D9488',
     fontWeight: '700',
   },
-  timePickerCard: {
-    width: '100%',
-    borderRadius: 24,
-    padding: 18,
-    elevation: 8,
+  lockAppsCard: {
+    borderRadius: 16,
+    borderWidth: 1.5,
+    padding: 14,
   },
-  timeDisplayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-    gap: 6,
+  lockAppsCardLight: {
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
   },
-  timeBox: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 14,
-    alignItems: 'center',
-    minWidth: 70,
-  },
-  lightTimeBox: {
-    backgroundColor: '#F1F5F9',
-  },
-  darkTimeBox: {
+  lockAppsCardDark: {
     backgroundColor: '#1E293B',
+    borderColor: '#334155',
   },
-  timeDigitText: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#0D9488',
-  },
-  timeBoxSub: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#94A3B8',
-  },
-  timeColon: {
-    fontSize: 28,
-    fontWeight: '800',
-  },
-  amPmContainer: {
-    marginLeft: 10,
-    gap: 4,
-  },
-  amPmButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: '#94A3B8',
-  },
-  amPmActive: {
-    backgroundColor: '#0D9488',
-  },
-  amPmText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  amPmTextActive: {
-    color: '#FFFFFF',
-  },
-  pickerSubLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    marginBottom: 6,
-    marginTop: 6,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  gridNumbers: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  timeBoxFocused: {
-    borderWidth: 2,
-    borderColor: '#0D9488',
-  },
-  stepperRow: {
+  lockAppsToggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
-    gap: 8,
-  },
-  stepperBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-    gap: 2,
-  },
-  lightStepperBtn: {
-    backgroundColor: '#F1F5F9',
-  },
-  darkStepperBtn: {
-    backgroundColor: '#1E293B',
-  },
-  stepperBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  nowBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: 'rgba(13, 148, 136, 0.12)',
-  },
-  lightNowBtn: {
-    backgroundColor: 'rgba(13, 148, 136, 0.12)',
-  },
-  darkNowBtn: {
-    backgroundColor: 'rgba(13, 148, 136, 0.22)',
-  },
-  nowBtnText: {
-    color: '#0D9488',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  numBtn: {
-    width: '14.5%',
-    aspectRatio: 1,
-    borderRadius: 10,
-    backgroundColor: 'rgba(148, 163, 184, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  numBtnWide: {
-    width: '22%',
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: 'rgba(148, 163, 184, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  numBtnActive: {
-    backgroundColor: '#0D9488',
-  },
-  numBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  numBtnTextActive: {
-    color: '#FFFFFF',
-  },
-  timePickerActionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 16,
     gap: 10,
   },
-  timeCancelBtn: {
+  lockAppsToggleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
     flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderRadius: 14,
-    backgroundColor: 'rgba(148, 163, 184, 0.2)',
+    gap: 10,
   },
-  timeCancelText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  timeConfirmBtn: {
-    flex: 1.5,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderRadius: 14,
-    backgroundColor: '#0D9488',
-  },
-  timeConfirmText: {
-    fontSize: 14,
+  lockAppsTitle: {
+    fontSize: 14.5,
     fontWeight: '700',
+  },
+  lockAppsSubtitle: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  accessibilityWarningBox: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+  },
+  accessibilityWarningHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  accessibilityWarningTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#D97706',
+  },
+  accessibilityWarningBody: {
+    fontSize: 11.5,
+    color: '#94A3B8',
+    lineHeight: 16,
+    marginBottom: 10,
+  },
+  accessibilityActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  grantPermissionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0284C7',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  grantPermissionBtnText: {
     color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  recheckPermissionBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.4)',
+  },
+  recheckPermissionBtnText: {
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  selectedAppsSection: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(148, 163, 184, 0.2)',
+  },
+  selectedAppsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  selectedAppsCountText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  selectAppsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0D9488',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  selectAppsBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  noAppsSelectedHint: {
+    marginTop: 8,
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 17,
+  },
+  selectedAppsChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  selectedAppChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+    maxWidth: '100%',
+  },
+  selectedAppChipLight: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#CBD5E1',
+  },
+  selectedAppChipDark: {
+    backgroundColor: '#0F172A',
+    borderColor: '#334155',
+  },
+  selectedAppChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    maxWidth: 140,
   },
 });

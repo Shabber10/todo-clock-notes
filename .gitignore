@@ -25,6 +25,7 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+.serena/
 
 # Expo / React Native
 .expo/

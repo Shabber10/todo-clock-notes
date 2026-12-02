@@ -10,6 +10,7 @@ import {
   eachDayOfInterval, 
   eachMonthOfInterval 
 } from 'date-fns';
+import { getWeekStartsOn } from '../utils/timeUtils';
 import { getOccurrencesFromDb, getCategoriesFromDb, getOccurrencesInRangeFromDb, getAppInstallDate } from '../database/db';
 import { DailyAnalytics, WeeklyAnalytics, PeriodAnalytics, TrendPoint } from '../types';
 
@@ -92,10 +93,14 @@ export function calculateDailyAnalytics(dateStr: string): DailyAnalytics {
   };
 }
 
-export function calculateWeeklyAnalytics(refDateStr: string): WeeklyAnalytics {
+export function calculateWeeklyAnalytics(
+  refDateStr: string,
+  firstDayOfWeek: 'Monday' | 'Sunday' = 'Monday'
+): WeeklyAnalytics {
   const baseDate = parseISO(refDateStr);
-  const start = startOfWeek(baseDate, { weekStartsOn: 1 });
-  const end = endOfWeek(baseDate, { weekStartsOn: 1 });
+  const weekStartsOn = getWeekStartsOn(firstDayOfWeek);
+  const start = startOfWeek(baseDate, { weekStartsOn });
+  const end = endOfWeek(baseDate, { weekStartsOn });
   const days = eachDayOfInterval({ start, end });
 
   const trend = days.map(d => {
@@ -125,7 +130,8 @@ export function calculateWeeklyAnalytics(refDateStr: string): WeeklyAnalytics {
 
 export function calculatePeriodAnalytics(
   period: 'daily' | 'weekly' | 'monthly' | 'yearly',
-  refDateStr: string
+  refDateStr: string,
+  firstDayOfWeek: 'Monday' | 'Sunday' = 'Monday'
 ): PeriodAnalytics {
   const baseDate = parseISO(refDateStr);
   const todayStr = format(new Date(), 'yyyy-MM-dd');
@@ -227,8 +233,9 @@ export function calculatePeriodAnalytics(
     });
   } else if (period === 'weekly') {
     periodTitle = 'Weekly Completion Trend';
-    const start = startOfWeek(baseDate, { weekStartsOn: 1 });
-    const end = endOfWeek(baseDate, { weekStartsOn: 1 });
+    const weekStartsOn = getWeekStartsOn(firstDayOfWeek);
+    const start = startOfWeek(baseDate, { weekStartsOn });
+    const end = endOfWeek(baseDate, { weekStartsOn });
     startDateStr = format(start, 'yyyy-MM-dd');
     endDateStr = format(end, 'yyyy-MM-dd');
 

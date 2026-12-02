@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -10,13 +10,24 @@ import {
   TextInput,
   Alert,
   Platform,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
+import { format } from 'date-fns';
 import { useApp } from '../context/AppContext';
 import { Palette } from '../theme/colors';
 import { ClayButton } from '../components/ClayButton';
 import * as db from '../database/db';
+import { testLockScreenAlarm } from '../services/nativeAlarmService';
+import {
+  inspectPermissionsStatus,
+  openAndroidPermissionSettings,
+  PermissionId,
+  PermissionsSnapshot,
+  PermissionStatusItem,
+  requestOrOpenPermission,
+} from '../services/permissionsService';
 
 const ALARM_SOUNDS = [
   'Default (Gentle Chime)',
@@ -68,6 +79,40 @@ export const SettingsScreen: React.FC = () => {
   const [isSoundModalOpen, setIsSoundModalOpen] = useState(false);
   const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
   const [isDurationModalOpen, setIsDurationModalOpen] = useState(false);
+  const [isPermissionsDashboardOpen, setIsPermissionsDashboardOpen] = useState(false);
+  const [permissionsSnapshot, setPermissionsSnapshot] = useState<PermissionsSnapshot | null>(null);
+  const [permDeniedMap, setPermDeniedMap] = useState<Partial<Record<PermissionId, boolean>>>({});
+
+  const refreshPermissionsDashboard = useCallback(async () => {
+    try {
+      const next = await inspectPermissionsStatus(permDeniedMap);
+      setPermissionsSnapshot(next);
+    } catch (e) {
+      console.warn('[Settings] Failed to inspect permissions:', e);
+    }
+  }, [permDeniedMap]);
+
+  useEffect(() => {
+    refreshPermissionsDashboard();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        refreshPermissionsDashboard();
+      }
+    });
+    return () => sub.remove();
+  }, [refreshPermissionsDashboard]);
+
+  const handlePermissionAction = async (item: PermissionStatusItem) => {
+    if (item.permanentlyDenied) {
+      openAndroidPermissionSettings(item.id);
+      return;
+    }
+    const res = await requestOrOpenPermission(item.id);
+    if (res.permanentlyDenied) {
+      setPermDeniedMap((prev) => ({ ...prev, [item.id]: true }));
+    }
+    await refreshPermissionsDashboard();
+  };
 
   // Edit Profile Modal State
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
@@ -409,7 +454,7 @@ export const SettingsScreen: React.FC = () => {
                 occurrence: {
                   id: 'occ_test',
                   taskId: 'task_test',
-                  scheduledDate: '2026-10-17',
+                  scheduledDate: format(new Date(), 'yyyy-MM-dd'),
                   scheduledStart: '10:00',
                   scheduledEnd: '11:00',
                   status: 'upcoming',
@@ -451,7 +496,7 @@ export const SettingsScreen: React.FC = () => {
                 occurrence: {
                   id: 'occ_test',
                   taskId: 'task_test',
-                  scheduledDate: '2026-10-17',
+                  scheduledDate: format(new Date(), 'yyyy-MM-dd'),
                   scheduledStart: '10:00',
                   scheduledEnd: '11:00',
                   status: 'upcoming',
@@ -493,7 +538,7 @@ export const SettingsScreen: React.FC = () => {
                 occurrence: {
                   id: 'occ_test',
                   taskId: 'task_test',
-                  scheduledDate: '2026-10-17',
+                  scheduledDate: format(new Date(), 'yyyy-MM-dd'),
                   scheduledStart: '10:00',
                   scheduledEnd: '11:00',
                   status: 'in_progress',
@@ -525,6 +570,25 @@ export const SettingsScreen: React.FC = () => {
             <Text style={[styles.testPillBtnText, { color: Palette.neon.amber }]}>Pre-End (5m)</Text>
           </TouchableOpacity>
         </View>
+
+        <TouchableOpacity
+          testID="btn-test-lockscreen-alarm"
+          accessibilityLabel="Test Lock Screen Alarm in 5 Seconds"
+          accessibilityRole="button"
+          onPress={async () => {
+            const id = await testLockScreenAlarm(5, 'Deep Focus Session', 'Task alarm triggered while phone is locked or in other app!');
+            if (id) {
+              Alert.alert(
+                'Alarm Scheduled in 5 Seconds!',
+                'Lock your phone now or switch to another app to see the alarm wake your screen and alert over other apps.'
+              );
+            }
+          }}
+          style={[styles.testLockscreenBtn, isDark ? styles.darkLockscreenBtn : styles.lightLockscreenBtn]}
+        >
+          <Ionicons name="phone-portrait-outline" size={17} color="#00F0FF" style={{ marginRight: 8 }} />
+          <Text style={styles.testLockscreenBtnText}>Test Lock Screen Alarm (5s Delay)</Text>
+        </TouchableOpacity>
       </View>
 
       {/* 5. Scheduling & Time Preferences */}
@@ -701,6 +765,108 @@ export const SettingsScreen: React.FC = () => {
             trackColor={{ false: isDark ? '#334155' : '#CBD5E1', true: Palette.neon.amber }}
             thumbColor="#FFFFFF"
           />
+        </View>
+      </View>
+
+      {/* 6B. Permissions Status Dashboard Card */}
+      <View style={[styles.glassCard, isDark ? styles.darkCard : styles.lightCard]}>
+        <View style={styles.specularLine} />
+        <View style={styles.cardHeaderRow}>
+          <View style={styles.titleIconRow}>
+            <Ionicons name="shield-checkmark-outline" size={18} color="#0284C7" style={{ marginRight: 8 }} />
+            <Text style={[styles.sectionTitle, isDark ? styles.darkText : styles.lightText]}>
+              Permissions Dashboard
+            </Text>
+          </View>
+          <Text
+            style={[
+              styles.badgeText,
+              {
+                color: permissionsSnapshot?.allMandatoryGranted ? '#10B981' : '#D97706',
+              },
+            ]}
+          >
+            {(permissionsSnapshot?.items || []).filter(i => i.isGranted).length}/
+            {(permissionsSnapshot?.items || []).length} Granted
+          </Text>
+        </View>
+
+        <Text style={[styles.triggerDesc, { color: subtextColor, marginBottom: 10 }]}>
+          Live Android permission status for alarms, notifications, and Lock Apps.
+        </Text>
+
+        {(permissionsSnapshot?.items || []).map((item) => (
+          <View key={item.id} style={styles.permSummaryRow}>
+            <View style={{ flex: 1, marginRight: 10 }}>
+              <View style={styles.permSummaryTitleRow}>
+                <Text style={[styles.permSummaryTitle, isDark ? styles.darkText : styles.lightText]}>
+                  {item.name}
+                </Text>
+                <View
+                  style={[
+                    styles.permMiniBadge,
+                    {
+                      backgroundColor:
+                        item.category === 'mandatory'
+                          ? 'rgba(239, 68, 68, 0.14)'
+                          : 'rgba(14, 165, 233, 0.14)',
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.permMiniBadgeText,
+                      { color: item.category === 'mandatory' ? '#EF4444' : '#0284C7' },
+                    ]}
+                  >
+                    {item.category === 'mandatory' ? 'Required' : 'Optional'}
+                  </Text>
+                </View>
+              </View>
+              <Text
+                style={[
+                  styles.permStatusLabel,
+                  { color: item.isGranted ? '#10B981' : '#D97706' },
+                ]}
+              >
+                {item.isGranted ? 'Granted' : 'Not Granted'}
+              </Text>
+            </View>
+
+            {!item.isGranted ? (
+              <TouchableOpacity
+                onPress={() => handlePermissionAction(item)}
+                style={styles.permGrantMiniBtn}
+              >
+                <Text style={styles.permGrantMiniBtnText}>Enable</Text>
+              </TouchableOpacity>
+            ) : (
+              <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+            )}
+          </View>
+        ))}
+
+        <View style={styles.permFooterBtns}>
+          <TouchableOpacity
+            testID="btn-open-permissions-dashboard"
+            onPress={() => {
+              refreshPermissionsDashboard();
+              setIsPermissionsDashboardOpen(true);
+            }}
+            style={styles.permDashboardBtn}
+          >
+            <Ionicons name="options-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+            <Text style={styles.permDashboardBtnText}>View Details & Manage</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            testID="btn-recheck-permissions"
+            onPress={refreshPermissionsDashboard}
+            style={[styles.permRecheckBtn, { borderColor: isDark ? '#334155' : '#CBD5E1' }]}
+          >
+            <Ionicons name="refresh-outline" size={16} color={accentColor} />
+            <Text style={[styles.permRecheckText, { color: accentColor }]}>Recheck</Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -1119,6 +1285,145 @@ export const SettingsScreen: React.FC = () => {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      {/* POPUP MODAL 5: Permissions Status Dashboard */}
+      <Modal
+        visible={isPermissionsDashboardOpen}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setIsPermissionsDashboardOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalCard,
+              styles.permDashboardModalCard,
+              isDark ? styles.darkModalCard : styles.lightModalCard,
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, isDark ? styles.darkText : styles.lightText]}>
+                Permissions Status Dashboard
+              </Text>
+              <TouchableOpacity onPress={() => setIsPermissionsDashboardOpen(false)}>
+                <Ionicons name="close" size={22} color={subtextColor} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 460 }}>
+              {(permissionsSnapshot?.items || []).map((item) => {
+                const isMandatory = item.category === 'mandatory';
+                return (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.permDashItemCard,
+                      {
+                        borderColor: item.isGranted
+                          ? 'rgba(16, 185, 129, 0.35)'
+                          : isDark
+                          ? '#334155'
+                          : '#E2E8F0',
+                        backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
+                      },
+                    ]}
+                  >
+                    <View style={styles.permDashTopRow}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 8 }}>
+                        <Ionicons
+                          name={item.iconName}
+                          size={18}
+                          color={item.isGranted ? '#10B981' : '#0284C7'}
+                        />
+                        <Text style={[styles.permDashName, isDark ? styles.darkText : styles.lightText]}>
+                          {item.name}
+                        </Text>
+                      </View>
+                      <View style={styles.permDashBadgesRow}>
+                        <View
+                          style={[
+                            styles.permMiniBadge,
+                            {
+                              backgroundColor: isMandatory
+                                ? 'rgba(239, 68, 68, 0.14)'
+                                : 'rgba(14, 165, 233, 0.14)',
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.permMiniBadgeText,
+                              { color: isMandatory ? '#EF4444' : '#0284C7' },
+                            ]}
+                          >
+                            {isMandatory ? 'Required' : 'Optional'}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.permMiniBadge,
+                            {
+                              backgroundColor: item.isGranted
+                                ? 'rgba(16, 185, 129, 0.15)'
+                                : 'rgba(245, 158, 11, 0.16)',
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.permMiniBadgeText,
+                              { color: item.isGranted ? '#10B981' : '#D97706' },
+                            ]}
+                          >
+                            {item.isGranted ? 'Granted' : 'Not Granted'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    <Text style={[styles.permDashWhy, { color: subtextColor }]}>
+                      {item.whyNeeded}
+                    </Text>
+
+                    {!item.isGranted && item.permanentlyDenied && (
+                      <Text style={styles.permDashGuidance}>{item.settingsGuidance}</Text>
+                    )}
+
+                    {!item.isGranted && (
+                      <TouchableOpacity
+                        onPress={() => handlePermissionAction(item)}
+                        style={styles.permDashGrantBtn}
+                      >
+                        <Ionicons
+                          name={item.permanentlyDenied ? 'settings-outline' : 'shield-checkmark-outline'}
+                          size={15}
+                          color="#FFFFFF"
+                          style={{ marginRight: 6 }}
+                        />
+                        <Text style={styles.permDashGrantBtnText}>
+                          {item.permanentlyDenied ? 'Open Settings' : 'Grant Permission'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              })}
+            </ScrollView>
+
+            <View style={styles.permFooterBtns}>
+              <TouchableOpacity
+                onPress={refreshPermissionsDashboard}
+                style={[styles.permRecheckBtn, { flex: 1, borderColor: isDark ? '#334155' : '#CBD5E1' }]}
+              >
+                <Ionicons name="refresh-outline" size={16} color={accentColor} />
+                <Text style={[styles.permRecheckText, { color: accentColor }]}>
+                  Recheck Permission Status
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 };
@@ -1203,54 +1508,6 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
   },
-  profileRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  avatarCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#2563EB',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lightAvatarGlow: {
-    shadowColor: '#2563EB',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  darkAvatarGlow: {
-    backgroundColor: '#00F0FF',
-    shadowColor: '#00F0FF',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 12,
-    elevation: 6,
-  },
-  avatarText: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#080C16',
-  },
-  profileName: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  profileEmail: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  editProfileBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
   lightPillBtn: {
     backgroundColor: 'rgba(37, 99, 235, 0.08)',
     borderColor: 'rgba(37, 99, 235, 0.2)',
@@ -1258,10 +1515,6 @@ const styles = StyleSheet.create({
   darkPillBtn: {
     backgroundColor: 'rgba(0, 240, 255, 0.1)',
     borderColor: 'rgba(0, 240, 255, 0.25)',
-  },
-  editProfileBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -1490,6 +1743,28 @@ const styles = StyleSheet.create({
   testPillBtnText: {
     fontSize: 11,
     fontWeight: '700',
+  },
+  testLockscreenBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    marginTop: 12,
+  },
+  lightLockscreenBtn: {
+    backgroundColor: '#F0FDFA',
+    borderColor: '#0D9488',
+  },
+  darkLockscreenBtn: {
+    backgroundColor: 'rgba(0, 240, 255, 0.08)',
+    borderColor: '#00F0FF',
+  },
+  testLockscreenBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#00F0FF',
   },
   settingNavRow: {
     flexDirection: 'row',
@@ -1737,5 +2012,135 @@ const styles = StyleSheet.create({
   },
   lightText: {
     color: '#0F172A',
+  },
+  permSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(148, 163, 184, 0.16)',
+  },
+  permSummaryTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  permSummaryTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  permMiniBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  permMiniBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  permStatusLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  permGrantMiniBtn: {
+    backgroundColor: '#0284C7',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  permGrantMiniBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  permFooterBtns: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 14,
+  },
+  permDashboardBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0284C7',
+    paddingVertical: 11,
+    borderRadius: 12,
+  },
+  permDashboardBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  permRecheckBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 6,
+  },
+  permRecheckText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  permDashboardModalCard: {
+    maxWidth: 460,
+  },
+  permDashItemCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 13,
+    marginBottom: 10,
+  },
+  permDashTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  permDashName: {
+    fontSize: 14,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  permDashBadgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  permDashWhy: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 6,
+  },
+  permDashGuidance: {
+    fontSize: 11.5,
+    color: '#DC2626',
+    marginTop: 6,
+    fontWeight: '600',
+    lineHeight: 16,
+  },
+  permDashGrantBtn: {
+    marginTop: 10,
+    backgroundColor: '#0284C7',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+  },
+  permDashGrantBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

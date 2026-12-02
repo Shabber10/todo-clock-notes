@@ -25,10 +25,14 @@ export const MonthCalendarModal: React.FC = () => {
   const isDark = settings.theme === 'dark';
 
   const currentDate = parseISO(selectedDate);
+  const weekStartsOn = settings.firstDayOfWeek === 'Sunday' ? 0 : 1;
+  const weekdayHeaders = weekStartsOn === 0
+    ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+    : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(monthStart);
-  const startDate = startOfWeek(monthStart, { weekStartsOn: 1 });
-  const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
+  const startDate = startOfWeek(monthStart, { weekStartsOn });
+  const endDate = endOfWeek(monthEnd, { weekStartsOn });
 
   const days = eachDayOfInterval({ start: startDate, end: endDate });
 
@@ -63,7 +67,7 @@ export const MonthCalendarModal: React.FC = () => {
 
           {/* Weekday Labels */}
           <View style={styles.weekLabels}>
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(w => (
+            {weekdayHeaders.map(w => (
               <Text key={w} style={styles.weekdayText}>{w}</Text>
             ))}
           </View>

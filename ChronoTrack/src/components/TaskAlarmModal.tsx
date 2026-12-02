@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { TaskAlarm } from '../services/alarmService';
 import * as db from '../database/db';
+import { formatTimeDisplay } from '../utils/timeUtils';
 
 interface TaskAlarmModalProps {
   alarm: TaskAlarm | null;
@@ -21,26 +22,31 @@ interface TaskAlarmModalProps {
 export const TaskAlarmModal: React.FC<TaskAlarmModalProps> = ({ alarm, onDismiss }) => {
   const { settings, refreshData } = useApp();
   const isDark = settings.theme === 'dark';
+  const defaultSnooze = settings.pauseAlarmMins || 10;
+  const snoozeOptions = Array.from(new Set([5, 10, 15, defaultSnooze])).sort((a, b) => a - b);
 
   const [showSnoozeOptions, setShowSnoozeOptions] = useState(false);
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (alarm) {
-      // Start vibration alarm
-      Vibration.vibrate([0, 500, 300, 500, 300, 500], true);
+      // Respect user's vibration preference for in-app alerts
+      if (settings.vibrateEnabled !== false) {
+        // Gentle rhythmic heartbeat pulse: [0ms delay, 120ms thud, 180ms rest, 220ms thud, 1500ms pause]
+        Vibration.vibrate([0, 120, 180, 220, 1500], true);
+      }
 
       // Start pulsing animation
       const loop = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
             toValue: 1.15,
-            duration: 600,
+            duration: 700,
             useNativeDriver: true
           }),
           Animated.timing(pulseAnim, {
             toValue: 1.0,
-            duration: 600,
+            duration: 700,
             useNativeDriver: true
           })
         ])
@@ -55,7 +61,7 @@ export const TaskAlarmModal: React.FC<TaskAlarmModalProps> = ({ alarm, onDismiss
       Vibration.cancel();
       setShowSnoozeOptions(false);
     }
-  }, [alarm]);
+  }, [alarm, settings.vibrateEnabled]);
 
   if (!alarm) return null;
 
@@ -160,7 +166,7 @@ export const TaskAlarmModal: React.FC<TaskAlarmModalProps> = ({ alarm, onDismiss
               </Text>
             </View>
             <Text style={styles.taskTimeRange}>
-              {alarm.occurrence.scheduledStart} - {alarm.occurrence.scheduledEnd}
+              {formatTimeDisplay(alarm.occurrence.scheduledStart, settings.timeFormat)} - {formatTimeDisplay(alarm.occurrence.scheduledEnd, settings.timeFormat)}
             </Text>
           </View>
 
@@ -169,7 +175,7 @@ export const TaskAlarmModal: React.FC<TaskAlarmModalProps> = ({ alarm, onDismiss
             <View style={styles.nextTaskBanner}>
               <Ionicons name="information-circle" size={16} color="#2563EB" />
               <Text style={styles.nextTaskText} numberOfLines={1}>
-                Next: {alarm.nextTaskTitle} at {alarm.nextTaskTime}
+                Next: {alarm.nextTaskTitle} at {formatTimeDisplay(alarm.nextTaskTime || '', settings.timeFormat)}
               </Text>
             </View>
           )}
@@ -179,7 +185,7 @@ export const TaskAlarmModal: React.FC<TaskAlarmModalProps> = ({ alarm, onDismiss
             <View style={styles.snoozeOptionsContainer}>
               <Text style={styles.snoozeHeader}>Choose postponement duration:</Text>
               <View style={styles.snoozeRow}>
-                {[5, 10, 15].map(mins => (
+                {snoozeOptions.map(mins => (
                   <TouchableOpacity
                     key={mins}
                     testID={`btn-snooze-${mins}`}
@@ -246,22 +252,24 @@ const styles = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxWidth: 380,
-    borderRadius: 24,
+    borderRadius: 28,
     padding: 24,
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
-    elevation: 16
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.35,
+    shadowRadius: 28,
+    elevation: 20
   },
   lightCard: {
-    backgroundColor: '#FFFFFF'
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+    borderWidth: 1
   },
   darkCard: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
-    borderWidth: 1
+    backgroundColor: '#0B1120',
+    borderColor: '#1E293B',
+    borderWidth: 1.5
   },
   iconHalo: {
     width: 80,
@@ -373,18 +381,22 @@ const styles = StyleSheet.create({
   },
   btnSnooze: {
     flex: 1,
-    height: 48,
-    borderRadius: 14,
+    height: 52,
+    borderRadius: 26,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6
   },
   lightBtnSnooze: {
-    backgroundColor: '#F1F5F9'
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+    borderWidth: 1
   },
   darkBtnSnooze: {
-    backgroundColor: '#334155'
+    backgroundColor: '#1E293B',
+    borderColor: '#334155',
+    borderWidth: 1
   },
   btnSnoozeText: {
     fontSize: 15,
@@ -397,13 +409,18 @@ const styles = StyleSheet.create({
     color: '#F1F5F9'
   },
   btnOk: {
-    flex: 1.2,
-    height: 48,
-    borderRadius: 14,
+    flex: 1.25,
+    height: 52,
+    borderRadius: 26,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 6
+    gap: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4
   },
   btnOkText: {
     fontSize: 15,

@@ -3,6 +3,8 @@ import { format } from 'date-fns';
 import { TaskOccurrence, Category, Goal, Habit, AppSettings } from '../types';
 import * as db from '../database/db';
 import { checkTaskAlarms, markAlarmTriggered, TaskAlarm } from '../services/alarmService';
+import { syncAlarmPreferences, syncTodayOccurrencesToNativeAlarms } from '../services/nativeAlarmService';
+import { syncAppLocksForOccurrences } from '../services/appLockService';
 
 export type NavTab = 'today' | 'track' | 'goals' | 'habits' | 'profile' | 'settings';
 
@@ -20,10 +22,20 @@ interface AppContextType {
   updateSetting: (key: keyof AppSettings, value: any) => void;
   isAddTaskModalOpen: boolean;
   setIsAddTaskModalOpen: (open: boolean) => void;
+  editingTaskOccurrence: TaskOccurrence | null;
+  setEditingTaskOccurrence: (occ: TaskOccurrence | null) => void;
+  openEditTask: (occ: TaskOccurrence) => void;
   selectedOccurrenceForProgress: TaskOccurrence | null;
   setSelectedOccurrenceForProgress: (occ: TaskOccurrence | null) => void;
   isMonthCalendarOpen: boolean;
   setIsMonthCalendarOpen: (open: boolean) => void;
+  isPomodoroModalOpen: boolean;
+  setIsPomodoroModalOpen: (open: boolean) => void;
+  pomodoroOccurrence: TaskOccurrence | null;
+  setPomodoroOccurrence: (occ: TaskOccurrence | null) => void;
+  openPomodoro: (occ?: TaskOccurrence | null) => void;
+  activeFocusTaskId: string | null;
+  setActiveFocusTaskId: (taskOrOccId: string | null) => void;
   refreshData: () => void;
   toggleHabit: (id: string) => void;
   currentTimeMinutes: number;
@@ -37,6 +49,7 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [selectedDate, setSelectedDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
   const [occurrences, setOccurrences] = useState<TaskOccurrence[]>([]);
+  const [todayOccurrences, setTodayOccurrences] = useState<TaskOccurrence[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -48,17 +61,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [settings, setSettings] = useState<AppSettings>(() => db.getSettingsFromDb());
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [isAddTaskModalOpen, setIsAddTaskModalOpen] = useState<boolean>(false);
+  const [editingTaskOccurrence, setEditingTaskOccurrence] = useState<TaskOccurrence | null>(null);
   const [selectedOccurrenceForProgress, setSelectedOccurrenceForProgress] = useState<TaskOccurrence | null>(null);
   const [isMonthCalendarOpen, setIsMonthCalendarOpen] = useState<boolean>(false);
+  const [isPomodoroModalOpen, setIsPomodoroModalOpen] = useState<boolean>(false);
+  const [pomodoroOccurrence, setPomodoroOccurrence] = useState<TaskOccurrence | null>(null);
+  const [activeFocusTaskId, setActiveFocusTaskId] = useState<string | null>(null);
 
-  // Background alarm ticker comparing mobile real clock with scheduled tasks
+  const openPomodoro = (occ?: TaskOccurrence | null) => {
+    setPomodoroOccurrence(occ ?? null);
+    setIsPomodoroModalOpen(true);
+  };
+
+  const openEditTask = (occ: TaskOccurrence) => {
+    setSelectedOccurrenceForProgress(null);
+    setEditingTaskOccurrence(occ);
+    setIsAddTaskModalOpen(true);
+  };
+
   useEffect(() => {
     const checkNow = () => {
       const now = new Date();
       const currentMin = now.getHours() * 60 + now.getMinutes();
       setCurrentTimeMinutes(prev => (prev !== currentMin ? currentMin : prev));
 
-      const triggered = checkTaskAlarms(occurrences);
+      const triggered = checkTaskAlarms(todayOccurrences, settings);
       if (triggered && !activeAlarm) {
         setActiveAlarm(triggered);
       }
@@ -67,28 +94,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     checkNow();
     const interval = setInterval(checkNow, 3000);
     return () => clearInterval(interval);
-  }, [occurrences, activeAlarm]);
+  }, [todayOccurrences, activeAlarm, settings]);
+
+  // Keep native Android alarm preferences, alarms, and Lock Apps rules synchronized
+  useEffect(() => {
+    syncAlarmPreferences(settings);
+    syncTodayOccurrencesToNativeAlarms(todayOccurrences, settings);
+    syncAppLocksForOccurrences(todayOccurrences, activeFocusTaskId, Date.now());
+  }, [settings, todayOccurrences, activeFocusTaskId, currentTimeMinutes]);
 
   const triggerAlarm = (alarm: TaskAlarm | null) => {
     setActiveAlarm(alarm);
   };
 
   const dismissAlarm = () => {
-    if (activeAlarm) {
-      markAlarmTriggered(activeAlarm.id);
-      setActiveAlarm(null);
-    }
+    if (!activeAlarm) return;
+    markAlarmTriggered(activeAlarm.id);
+    setActiveAlarm(null);
   };
 
 
   const refreshData = () => {
     try {
       db.initDatabase();
+      const latestSettings = db.getSettingsFromDb();
+      const todayStr = format(new Date(), 'yyyy-MM-dd');
+      if (latestSettings.autoRollForward === true) {
+        db.rollForwardIncompleteOccurrencesInDb(todayStr);
+      }
       const cats = db.getCategoriesFromDb();
       setCategories(cats);
 
       const occs = db.getOccurrencesFromDb(selectedDate);
       setOccurrences(occs);
+      const todayOccs = selectedDate === todayStr ? occs : db.getOccurrencesFromDb(todayStr);
+      setTodayOccurrences(todayOccs);
+      syncAlarmPreferences(latestSettings);
+      syncTodayOccurrencesToNativeAlarms(todayOccs, latestSettings);
+      syncAppLocksForOccurrences(todayOccs, activeFocusTaskId, Date.now());
 
       const g = db.getGoalsFromDb();
       setGoals(g);
@@ -140,10 +183,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateSetting,
         isAddTaskModalOpen,
         setIsAddTaskModalOpen,
+        editingTaskOccurrence,
+        setEditingTaskOccurrence,
+        openEditTask,
         selectedOccurrenceForProgress,
         setSelectedOccurrenceForProgress,
         isMonthCalendarOpen,
         setIsMonthCalendarOpen,
+        isPomodoroModalOpen,
+        setIsPomodoroModalOpen,
+        pomodoroOccurrence,
+        setPomodoroOccurrence,
+        openPomodoro,
+        activeFocusTaskId,
+        setActiveFocusTaskId,
         refreshData,
         toggleHabit,
         currentTimeMinutes,

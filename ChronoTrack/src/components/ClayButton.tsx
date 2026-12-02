@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
-import { Animated, TouchableOpacity, StyleSheet, ViewStyle, StyleProp, GestureResponderEvent } from 'react-native';
+import { Animated, TouchableOpacity, StyleSheet, ViewStyle, StyleProp, GestureResponderEvent, Vibration } from 'react-native';
 import { Palette } from '../theme/colors';
+import { useApp } from '../context/AppContext';
 
 interface ClayButtonProps {
   children: React.ReactNode;
@@ -25,9 +26,13 @@ export const ClayButton: React.FC<ClayButtonProps> = ({
   testID,
   accessibilityLabel,
 }) => {
+  const { settings } = useApp();
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
+    if (onPress && settings.hapticFeedback !== false) {
+      Vibration.vibrate(10);
+    }
     Animated.spring(scaleAnim, {
       toValue: 0.94,
       useNativeDriver: true,
