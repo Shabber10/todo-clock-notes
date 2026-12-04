@@ -11,7 +11,14 @@ A smart productivity, habit, goal, and time-tracking Android application built w
 
 ## Download APK
 
-- **[apk/ConsisTrack-v2.0.apk](apk/ConsisTrack-v2.0.apk)** (21.95 MB, unified `arm64-v8a` + `armeabi-v7a`, Android 7.0+)
+<p>
+  <a href="https://github.com/Shabber10/todo-clock-notes/raw/main/apk/ConsisTrack-v2.0.apk">
+    <img src="https://img.shields.io/badge/Download_APK-ConsisTrack_v2.0_(21.95_MB)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download ConsisTrack APK" />
+  </a>
+</p>
+
+- Direct download: **[ConsisTrack-v2.0.apk](https://github.com/Shabber10/todo-clock-notes/raw/main/apk/ConsisTrack-v2.0.apk)** (21.95 MB, unified `arm64-v8a` + `armeabi-v7a`, Android 7.0+)
+- Sample Excel schedule template: **[ConsisTrack_Sample_Schedule.xlsx](https://github.com/Shabber10/todo-clock-notes/raw/main/samples/ConsisTrack_Sample_Schedule.xlsx)**
 
 ## Project Structure
 
