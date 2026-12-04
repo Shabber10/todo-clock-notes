@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_alarm_gradient"
+    android:keepScreenOn="true"
+    android:padding="24dp">
+
+    <!-- Top App Brand Header -->
+    <LinearLayout
+        android:id="@+id/alarmHeader"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="28dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Consis"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Track"
+            android:textColor="#00F0FF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Center Alarm Hero Section -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_above="@id/alarmActionsLayout"
+        android:layout_below="@id/alarmHeader"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <!-- Pulsing Concentric Glowing Bell Rings -->
+        <FrameLayout
+            android:layout_width="200dp"
+            android:layout_height="200dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:layout_marginBottom="4dp">
+
+            <View
+                android:id="@+id/vAlarmHaloOuter"
+                android:layout_width="140dp"
+                android:layout_height="140dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_alarm_halo" />
+
+            <View
+                android:id="@+id/vAlarmHaloInner"
+                android:layout_width="106dp"
+                android:layout_height="106dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_alarm_halo" />
+
+            <ImageView
+                android:id="@+id/ivAlarmIcon"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_gravity="center"
+                android:contentDescription="Alarm Bell"
+                android:src="@drawable/ic_alarm_bell" />
+        </FrameLayout>
+
+        <!-- Digital Clock Time Row (e.g. 07:52 PM) -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvAlarmClockTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="07:52"
+                android:textColor="#FFFFFF"
+                android:textSize="54sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvAlarmClockAmPm"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_alarm_stage_badge"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:text="PM"
+                android:textColor="#00F0FF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Current Date Text -->
+        <TextView
+            android:id="@+id/tvAlarmDate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Wednesday, November 11"
+            android:textColor="#94A3B8"
+            android:textSize="14sp"
+            android:textStyle="normal" />
+
+        <!-- Stage Pill (e.g. TASK BEGINS NOW) -->
+        <TextView
+            android:id="@+id/tvAlarmStage"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_alarm_stage_badge"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="7dp"
+            android:text="TASK BEGINS NOW"
+            android:textColor="#00F0FF"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <!-- Frosted Glass Task Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_alarm_card_glass"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                android:id="@+id/tvAlarmTaskTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="Deep Focus Session"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvAlarmTaskMessage"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="Time for your scheduled focus session."
+                android:textColor="#94A3B8"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Bottom Action Buttons: Primary Dismiss & Secondary Snooze -->
+    <LinearLayout
+        android:id="@+id/alarmActionsLayout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_marginBottom="24dp"
+        android:orientation="vertical">
+
+        <!-- Primary Large Action: Stop Alarm & Open App -->
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnAlarmDismiss"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:background="@drawable/bg_alarm_btn_primary"
+            android:text="Stop Alarm &amp; Start Task"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <!-- Secondary Action: Snooze 5 Min -->
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnAlarmSnooze"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_alarm_btn_secondary"
+            android:text="Snooze (5 Minutes)"
+            android:textAllCaps="false"
+            android:textColor="#CBD5E1"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+</RelativeLayout>

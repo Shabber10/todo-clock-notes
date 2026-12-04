@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node10",
+    "ignoreDeprecations": "6.0",
+    "esModuleInterop": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": false,
+    "types": ["node"],
+    "outDir": ".expo/test-dist",
+    "rootDir": "src"
+  },
+  "include": [
+    "src/utils/timeUtils.ts",
+    "src/services/measurementService.ts",
+    "src/services/alarmService.ts",
+    "src/__tests__/coreLogic.test.ts"
+  ],
+  "exclude": ["node_modules"]
+}

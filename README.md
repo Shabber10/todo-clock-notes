@@ -1,0 +1,55 @@
+# ConsisTrack (ChronoTrack Todo)
+
+A smart productivity, habit, goal, and time-tracking Android application built with React Native (Expo) and native Kotlin modules for full-screen alarms, Pomodoro focus mode, app-blocking, and Excel schedule sync.
+
+## Highlights
+
+- **Smart Task Management & Direct Editing**: Create, track, and edit tasks directly from the task card (edit button or long-press) or progress modal.
+- **Excel / CSV Schedule Import & Export**: Import tasks & timings from `.xlsx` / `.csv` sheets without disturbing existing tasks, export current timings to `.xlsx`, or download the ready-to-use template ([samples/ConsisTrack_Sample_Schedule.xlsx](samples/ConsisTrack_Sample_Schedule.xlsx)).
+- **Native Full-Screen Alarms**: Exact `AlarmManager` scheduling with pre-start, start, and wrap-up chimes, snooze, and boot recovery.
+- **Pomodoro Focus & App Lock**: Native Android Accessibility app-blocking during scheduled focus windows or Pomodoro sessions.
+
+## Download APK
+
+- **[apk/ConsisTrack-v2.0.apk](apk/ConsisTrack-v2.0.apk)** (21.95 MB, unified `arm64-v8a` + `armeabi-v7a`, Android 7.0+)
+
+## Project Structure
+
+```text
+.
+├── android/              # Native Android Gradle project & Kotlin modules (alarms, app-lock)
+├── apk/                  # Release APK output (ConsisTrack-v2.0.apk)
+├── assets/               # App icons & splash assets
+├── samples/              # Sample Excel schedule template (ConsisTrack_Sample_Schedule.xlsx)
+├── src/                  # TypeScript source
+│   ├── __tests__/        # Unit tests
+│   ├── components/       # Reusable UI & modal components
+│   ├── context/          # App state context
+│   ├── database/         # SQLite persistence layer
+│   ├── screens/          # App screens (Today, Track, Goals, Habits, Settings, Permissions)
+│   ├── services/         # Alarm, analytics, app-lock, Excel sync, measurement, permissions
+│   ├── theme/            # Color palette & theme tokens
+│   ├── types/            # Shared TypeScript interfaces
+│   └── utils/            # Date/time helpers
+├── App.tsx               # App entry & navigation
+├── app.json              # Expo configuration
+├── index.ts              # Root entry point
+└── package.json          # Dependencies & scripts
+```
+
+## Commands
+
+```bash
+npm install
+npm run typecheck
+npm test
+```
+
+### Building the Release APK
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+Release builds produce a single `arm64-v8a` + `armeabi-v7a` APK with R8 minification, resource shrinking, and compressed native libraries enabled.

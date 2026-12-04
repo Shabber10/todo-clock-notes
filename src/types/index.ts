@@ -30,6 +30,11 @@ export interface Subtask {
   completed: boolean;
 }
 
+export interface LockedAppInfo {
+  packageName: string;
+  appName: string;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -46,8 +51,10 @@ export interface Task {
   };
   scheduledStart: string;
   scheduledEnd: string;
-  recurrence?: 'one_time' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'selected';
+  recurrence?: 'one_time' | 'daily' | 'weekdays' | 'weekly' | 'monthly';
   category?: Category;
+  lockApps?: boolean;
+  lockedApps?: LockedAppInfo[];
 }
 
 export interface TaskOccurrence {
@@ -107,47 +114,87 @@ export interface DailyAnalytics {
   missed: number;
   completionRate: number;
   targetAchievement: number;
-  planAdherence: number;
-  plannedFocusHours: string;
-  actualFocusHours: string;
   plannedFocusDisplay: string;
   actualFocusDisplay: string;
   categoryDistribution: {
     name: string;
     count: number;
+    color: string;
     percentage: number;
     focusMinutes: number;
   }[];
 }
 
+export interface TrendPoint {
+  day: string;
+  date?: string;
+  completed: number;
+  total: number;
+  rate: number;
+  isGrowing: boolean;
+  status: 'active' | 'before_start' | 'future';
+  isFuture: boolean;
+  isBeforeStart: boolean;
+}
+
+
+export interface PeriodAnalytics {
+  period: 'daily' | 'weekly' | 'monthly' | 'yearly';
+  periodTitle: string;
+  totalDue: number;
+  completed: number;
+  inProgress: number;
+  upcoming: number;
+  missed: number;
+  completionRate: number;
+  targetAchievement: number;
+  plannedFocusDisplay: string;
+  actualFocusDisplay: string;
+  averageRate: number;
+  trend: TrendPoint[];
+  categoryDistribution: {
+    name: string;
+    count: number;
+    color: string;
+    percentage: number;
+    focusMinutes: number;
+  }[];
+  growthDirection: 'up' | 'down' | 'flat';
+  growthPercentage: number;
+}
+
 export interface WeeklyAnalytics {
-  period: string;
-  startDate: string;
-  endDate: string;
   totalCompleted: number;
   totalDue: number;
-  averageCompletionRate: number;
+  averageRate: number;
   trend: {
-    date: string;
     day: string;
+    date: string;
     completed: number;
     total: number;
     rate: number;
-    focusMinutes: number;
   }[];
 }
 
-export interface UserProfile {
-  id: string;
-  name: string;
-  email: string;
-  avatar: string;
-  timezone: string;
-  preferences: {
-    theme: 'light' | 'dark' | 'system';
-    timeFormat: '12h' | '24h';
-    firstDayOfWeek: string;
-    defaultReminderMins: number;
-    defaultTaskDurationMins: number;
-  };
+export interface AppSettings {
+  theme: 'light' | 'dark';
+  timeFormat: '12h' | '24h';
+  userName: string;
+  userEmail: string;
+  defaultReminderMins: number;
+  // Alarm & Sound card options (from user reference image)
+  alarmEnabled?: boolean;
+  pauseAlarmMins?: number;
+  alarmSound?: string;
+  alarmSoundUri?: string;
+  vibrateEnabled?: boolean;
+  // System & Schedule Preferences
+  firstDayOfWeek?: 'Monday' | 'Sunday';
+  defaultTaskDuration?: number;
+  preStartAlarmEnabled?: boolean;
+  startAlarmEnabled?: boolean;
+  wrapUpAlarmEnabled?: boolean;
+  hapticFeedback?: boolean;
+  completionSound?: boolean;
+  autoRollForward?: boolean;
 }

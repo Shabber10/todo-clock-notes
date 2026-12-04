@@ -1,12 +1,16 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { format, addDays, subDays, startOfWeek, isSameDay, parseISO } from 'date-fns';
 import { useApp } from '../context/AppContext';
+import { Palette } from '../theme/colors';
 
 export const CalendarStrip: React.FC = () => {
-  const { selectedDate, setSelectedDate, setIsCalendarModalOpen } = useApp();
+  const { selectedDate, setSelectedDate, settings } = useApp();
   const currentDate = parseISO(selectedDate);
-  const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 }); // Monday start
+  const weekStartsOn = settings.firstDayOfWeek === 'Sunday' ? 0 : 1;
+  const weekStart = startOfWeek(currentDate, { weekStartsOn });
+  const isDark = settings.theme === 'dark';
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
@@ -19,73 +23,207 @@ export const CalendarStrip: React.FC = () => {
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800/80 px-4 py-3 transition-colors">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-        {/* Prev Week Button */}
-        <button
-          onClick={handlePrevWeek}
-          className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-slate-800 transition"
-          title="Previous Week"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
+    <View style={[styles.container, isDark ? styles.darkContainer : styles.lightContainer]}>
+      {/* Top Specular Edge Line */}
+      <View style={[styles.specularLine, isDark ? styles.darkSpecular : styles.lightSpecular]} />
 
-        {/* 7 Days Row */}
-        <div className="flex-1 flex items-center justify-around sm:justify-center sm:gap-4 overflow-x-auto no-scrollbar py-1">
-          {days.map((day) => {
-            const dateStr = format(day, 'yyyy-MM-dd');
-            const isSelected = selectedDate === dateStr;
-            const isRealToday = isSameDay(day, new Date());
+      <TouchableOpacity 
+        testID="btn-prev-week"
+        accessibilityLabel="Previous Week"
+        accessibilityRole="button"
+        onPress={handlePrevWeek} 
+        style={styles.arrowButton}
+      >
+        <Ionicons name="chevron-back" size={16} color={isDark ? '#94A3B8' : '#64748B'} />
+      </TouchableOpacity>
 
-            return (
-              <button
-                key={dateStr}
-                onClick={() => setSelectedDate(dateStr)}
-                className={`flex flex-col items-center justify-center min-w-[48px] sm:min-w-[56px] py-2 px-1 rounded-2xl transition-all duration-200 ${
-                  isSelected
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 scale-105'
-                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span className={`text-[11px] font-medium uppercase tracking-wider ${isSelected ? 'text-blue-100' : 'text-gray-400 dark:text-gray-500'}`}>
-                  {format(day, 'EEE')}
-                </span>
-                <span className={`text-base sm:text-lg font-bold mt-0.5 ${isSelected ? 'text-white' : 'text-gray-800 dark:text-gray-200'}`}>
-                  {format(day, 'd')}
-                </span>
-                
-                {/* Status Dot / Today indicator */}
-                <div className="mt-1 flex items-center gap-1 h-1.5">
-                  {isRealToday && (
-                    <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-blue-600 dark:bg-blue-400'}`} />
-                  )}
-                  {!isRealToday && (
-                    <span className={`w-1 h-1 rounded-full ${isSelected ? 'bg-blue-200' : 'bg-emerald-500 dark:bg-emerald-400'}`} />
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+      <View style={styles.daysRow}>
+        {days.map((day) => {
+          const dateStr = format(day, 'yyyy-MM-dd');
+          const isSelected = selectedDate === dateStr;
+          const isRealToday = isSameDay(day, new Date());
 
-        {/* Next Week Button */}
-        <button
-          onClick={handleNextWeek}
-          className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-slate-800 transition"
-          title="Next Week"
-        >
-          <ChevronRight className="w-5 h-5" />
-        </button>
+          return (
+            <TouchableOpacity
+              key={dateStr}
+              testID={`btn-day-${dateStr}`}
+              accessibilityLabel={`Day ${format(day, 'EEEE MMMM do')}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              onPress={() => setSelectedDate(dateStr)}
+              style={[
+                styles.dayCard,
+                isSelected ? (isDark ? styles.darkSelectedDayCard : styles.lightSelectedDayCard) : (isDark ? styles.darkDayCard : styles.lightDayCard)
+              ]}
+            >
+              <Text style={[
+                styles.dayName,
+                isSelected ? styles.selectedText : (isDark ? styles.darkSubText : styles.lightSubText)
+              ]}>
+                {format(day, 'EEE')}
+              </Text>
+              <Text style={[
+                styles.dayNumber,
+                isSelected ? styles.selectedNumber : (isDark ? styles.darkNumber : styles.lightNumber)
+              ]}>
+                {format(day, 'd')}
+              </Text>
+              <View style={styles.dotContainer}>
+                {isRealToday ? (
+                  <View style={[styles.dot, isSelected ? styles.whiteDot : (isDark ? styles.cyanDot : styles.blueDot)]} />
+                ) : (
+                  <View style={[styles.dot, isSelected ? styles.lightBlueDot : styles.greenDot]} />
+                )}
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
-        {/* Quick View Full Calendar Button on desktop */}
-        <button
-          onClick={() => setIsCalendarModalOpen(true)}
-          className="hidden md:flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-700 transition"
-        >
-          <CalendarDays className="w-4 h-4 text-blue-600" />
-          <span>View Calendar</span>
-        </button>
-      </div>
-    </div>
+      <TouchableOpacity 
+        testID="btn-next-week"
+        accessibilityLabel="Next Week"
+        accessibilityRole="button"
+        onPress={handleNextWeek} 
+        style={styles.arrowButton}
+      >
+        <Ionicons name="chevron-forward" size={16} color={isDark ? '#94A3B8' : '#64748B'} />
+      </TouchableOpacity>
+    </View>
   );
 };
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1.5,
+    position: 'relative',
+  },
+  lightContainer: {
+    backgroundColor: Palette.glass.light,
+    borderBottomColor: Palette.glass.lightBorder,
+  },
+  darkContainer: {
+    backgroundColor: Palette.glass.dark,
+    borderBottomColor: Palette.glass.darkBorder,
+  },
+  specularLine: {
+    position: 'absolute',
+    top: 0,
+    left: 20,
+    right: 20,
+    height: 1,
+  },
+  lightSpecular: {
+    backgroundColor: Palette.glass.lightBorderSpecular,
+  },
+  darkSpecular: {
+    backgroundColor: Palette.glass.darkBorderSpecular,
+  },
+  arrowButton: {
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  daysRow: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+  },
+  dayCard: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    maxWidth: 48,
+    minWidth: 32,
+    height: 64,
+    borderRadius: 16,
+    paddingVertical: 4,
+    marginHorizontal: 1,
+  },
+  lightSelectedDayCard: {
+    backgroundColor: '#2563EB',
+    borderWidth: 1.5,
+    borderColor: '#93C5FD',
+    elevation: 4,
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+  },
+  darkSelectedDayCard: {
+    backgroundColor: '#1E3A8A',
+    borderWidth: 1.5,
+    borderColor: 'rgba(0, 240, 255, 0.45)',
+    elevation: 6,
+    shadowColor: Palette.neon.cyan,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.6,
+    shadowRadius: 10,
+  },
+  lightDayCard: {
+    backgroundColor: 'transparent',
+  },
+  darkDayCard: {
+    backgroundColor: 'transparent',
+  },
+  cyanDot: {
+    backgroundColor: Palette.neon.cyan,
+  },
+  dayName: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  dayNumber: {
+    fontSize: 17,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  selectedText: {
+    color: '#DBEAFE',
+  },
+  selectedNumber: {
+    color: '#FFFFFF',
+  },
+  lightNumber: {
+    color: '#0F172A',
+  },
+  darkNumber: {
+    color: '#F8FAFC',
+  },
+  lightSubText: {
+    color: '#94A3B8',
+  },
+  darkSubText: {
+    color: '#64748B',
+  },
+  dotContainer: {
+    height: 6,
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  dot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+  },
+  blueDot: {
+    backgroundColor: '#2563EB',
+  },
+  whiteDot: {
+    backgroundColor: '#FFFFFF',
+  },
+  lightBlueDot: {
+    backgroundColor: '#BFDBFE',
+  },
+  greenDot: {
+    backgroundColor: '#10B981',
+  },
+});

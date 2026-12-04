@@ -1,146 +1,179 @@
 import React from 'react';
-import { 
-  Calendar as CalendarIcon, 
-  ChevronLeft, 
-  ChevronRight, 
-  Sun, 
-  Moon, 
-  Bell, 
-  Smartphone,
-  CheckCircle2
-} from 'lucide-react';
+import { View, Text, TouchableOpacity, StyleSheet, Platform, StatusBar } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { format, parseISO, subDays, addDays } from 'date-fns';
+import { Palette } from '../theme/colors';
 
 export const Header: React.FC = () => {
-  const { 
-    selectedDate, 
-    setSelectedDate, 
-    theme, 
-    toggleTheme, 
-    user, 
-    setIsCalendarModalOpen,
-    isSimulator,
-    setIsSimulator 
-  } = useApp();
-
-  const currentDateObj = parseISO(selectedDate);
-  const formattedMonthYear = format(currentDateObj, 'MMMM yyyy');
-  const isToday = selectedDate === format(new Date(), 'yyyy-MM-dd');
+  const { selectedDate, setSelectedDate, settings, setIsMonthCalendarOpen } = useApp();
+  const dateObj = parseISO(selectedDate);
+  const formattedMonthYear = format(dateObj, 'MMMM yyyy');
+  const isDark = settings.theme === 'dark';
 
   const handlePrevDay = () => {
-    setSelectedDate(format(subDays(currentDateObj, 1), 'yyyy-MM-dd'));
+    setSelectedDate(format(subDays(dateObj, 1), 'yyyy-MM-dd'));
   };
 
   const handleNextDay = () => {
-    setSelectedDate(format(addDays(currentDateObj, 1), 'yyyy-MM-dd'));
-  };
-
-  const handleGoToday = () => {
-    setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
+    setSelectedDate(format(addDays(dateObj, 1), 'yyyy-MM-dd'));
   };
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-gray-100 dark:border-slate-800 px-4 lg:px-8 py-3 transition-colors">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-        {/* Brand */}
-        <div className="flex items-center space-x-3">
-          <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10"/>
-              <polyline points="12 6 12 12 16 14"/>
-            </svg>
-          </div>
-          <div>
-            <span className="text-xl font-bold tracking-tight text-gray-900 dark:text-white flex items-center gap-1.5">
-              ConsisTrack
-            </span>
-          </div>
-        </div>
+    <View style={[styles.container, isDark ? styles.darkContainer : styles.lightContainer]}>
+      {/* Top Specular Edge Line */}
+      <View style={[styles.specularLine, isDark ? styles.darkSpecular : styles.lightSpecular]} />
 
-        {/* Calendar Quick Navigation */}
-        <div className="flex items-center space-x-1 sm:space-x-2">
-          <button
-            onClick={handlePrevDay}
-            className="p-1.5 rounded-lg text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 transition"
-            title="Previous Day"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
+      {/* Brand Logo & Name */}
+      <View style={styles.brandRow}>
+        <View style={[styles.logoCircle, isDark ? styles.darkLogoGlow : styles.lightLogoGlow]}>
+          <Ionicons name="time" size={18} color="#FFFFFF" />
+        </View>
+        <Text style={[styles.brandText, isDark ? styles.darkText : styles.lightText]}>
+          Consis<Text style={{ color: Palette.neon.cyan }}>Track</Text>
+        </Text>
+      </View>
 
-          <button
-            onClick={() => setIsCalendarModalOpen(true)}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-slate-800 transition"
-          >
-            <span>{formattedMonthYear}</span>
-            <CalendarIcon className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          </button>
+      {/* Month & Navigation */}
+      <View style={styles.navRow}>
+        <TouchableOpacity 
+          testID="btn-header-prev-day"
+          accessibilityLabel="Previous Day"
+          accessibilityRole="button"
+          onPress={handlePrevDay} 
+          style={styles.iconButton}
+        >
+          <Ionicons name="chevron-back" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
+        </TouchableOpacity>
 
-          <button
-            onClick={handleNextDay}
-            className="p-1.5 rounded-lg text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 transition"
-            title="Next Day"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
+        <TouchableOpacity 
+          testID="btn-header-month-picker"
+          accessibilityLabel="Select Month Calendar"
+          accessibilityRole="button"
+          onPress={() => setIsMonthCalendarOpen(true)}
+          style={[styles.monthButton, isDark ? styles.darkPill : styles.lightPill]}
+        >
+          <Text style={[styles.monthText, isDark ? styles.darkText : styles.lightText]}>
+            {formattedMonthYear}
+          </Text>
+          <Ionicons name="calendar-outline" size={14} color={isDark ? Palette.neon.cyan : "#2563EB"} style={{ marginLeft: 4 }} />
+        </TouchableOpacity>
 
-          {!isToday && (
-            <button
-              onClick={handleGoToday}
-              className="ml-1 text-xs font-semibold px-2.5 py-1 bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400 rounded-full hover:bg-blue-100 dark:hover:bg-blue-900 transition"
-            >
-              Today
-            </button>
-          )}
-        </div>
-
-        {/* Right Tools */}
-        <div className="flex items-center space-x-2">
-          {/* Mobile Simulator Toggle */}
-          <button
-            onClick={() => setIsSimulator(!isSimulator)}
-            className={`hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
-              isSimulator
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700'
-            }`}
-            title="Toggle Mobile Simulator frame to test phone touch layout"
-          >
-            <Smartphone className="w-4 h-4" />
-            <span className="hidden lg:inline">{isSimulator ? 'Exit Simulator' : 'Mobile Simulator'}</span>
-          </button>
-
-          {/* Theme Toggle */}
-          <button
-            onClick={toggleTheme}
-            className="p-2 rounded-xl text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition"
-            title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-          >
-            {theme === 'light' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5 text-amber-400" />}
-          </button>
-
-          {/* Notifications */}
-          <button
-            className="relative p-2 rounded-xl text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition"
-            title="Notifications"
-          >
-            <Bell className="w-5 h-5" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white dark:ring-slate-900" />
-          </button>
-
-          {/* User profile avatar */}
-          <div className="flex items-center space-x-2 pl-1">
-            <img
-              src={user?.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=128&q=80"}
-              alt="Avatar"
-              className="w-8 h-8 rounded-full object-cover border-2 border-blue-500/20"
-            />
-            <span className="hidden sm:inline text-sm font-medium text-gray-800 dark:text-gray-200">
-              {user?.name || 'User'}
-            </span>
-          </div>
-        </div>
-      </div>
-    </header>
+        <TouchableOpacity 
+          testID="btn-header-next-day"
+          accessibilityLabel="Next Day"
+          accessibilityRole="button"
+          onPress={handleNextDay} 
+          style={styles.iconButton}
+        >
+          <Ionicons name="chevron-forward" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 };
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingTop: Platform.OS === 'android' ? Math.max((StatusBar.currentHeight || 0) + 6, 42) : 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1.5,
+    position: 'relative',
+  },
+  lightContainer: {
+    backgroundColor: Palette.glass.light,
+    borderBottomColor: Palette.glass.lightBorder,
+  },
+  darkContainer: {
+    backgroundColor: Palette.glass.dark,
+    borderBottomColor: Palette.glass.darkBorder,
+  },
+  specularLine: {
+    position: 'absolute',
+    top: 0,
+    left: 20,
+    right: 20,
+    height: 1,
+  },
+  lightSpecular: {
+    backgroundColor: Palette.glass.lightBorderSpecular,
+  },
+  darkSpecular: {
+    backgroundColor: Palette.glass.darkBorderSpecular,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  logoCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#1E3A8A',
+    borderWidth: 1.5,
+    borderColor: 'rgba(0, 240, 255, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  darkLogoGlow: {
+    shadowColor: Palette.neon.cyan,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  lightLogoGlow: {
+    backgroundColor: '#2563EB',
+    borderColor: '#93C5FD',
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  brandText: {
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  monthButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  lightPill: {
+    backgroundColor: Palette.clay.light.bg,
+    borderColor: '#E2E8F0',
+  },
+  darkPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  monthText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  iconButton: {
+    padding: 5,
+    borderRadius: 8,
+  },
+  lightText: {
+    color: '#0F172A',
+  },
+  darkText: {
+    color: '#F8FAFC',
+  },
+});
