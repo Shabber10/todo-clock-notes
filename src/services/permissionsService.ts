@@ -124,7 +124,7 @@ export async function inspectPermissionsStatus(
       isGranted: accessibilityGranted,
       permanentlyDenied: false,
       settingsGuidance:
-        'Open Android Accessibility Settings > ConsisTrack and enable Use ConsisTrack.',
+        'If Android shows "Restricted setting": tap "Unlock Restricted Settings (App Info)" → tap ⋮ (top-right) → Allow restricted settings, then enable Use ConsisTrack.',
       iconName: 'lock-closed-outline',
     },
     {
@@ -137,7 +137,7 @@ export async function inspectPermissionsStatus(
       isGranted: overlayGranted,
       permanentlyDenied: false,
       settingsGuidance:
-        'Open Android Settings > Display over other apps > ConsisTrack and turn it ON.',
+        'If Android shows "Restricted setting": tap "Unlock Restricted Settings (App Info)" → tap ⋮ (top-right) → Allow restricted settings, then turn Display over other apps ON.',
       iconName: 'layers-outline',
     },
   ];
@@ -230,6 +230,11 @@ export function openAndroidPermissionSettings(id: PermissionId): void {
     NativeAlarmModule.openOverlaySettings();
     return;
   }
+  openAppDetailsSettings();
+}
+
+export function openAppInfoSettings(): void {
+  if (Platform.OS !== 'android') return;
   openAppDetailsSettings();
 }
 

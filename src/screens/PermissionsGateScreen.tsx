@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   inspectPermissionsStatus,
   openAndroidPermissionSettings,
+  openAppInfoSettings,
   PermissionId,
   PermissionsSnapshot,
   PermissionStatusItem,
@@ -162,28 +163,52 @@ export const PermissionsGateScreen: React.FC<PermissionsGateScreenProps> = ({
           )}
 
           {!isGranted && (
-            <TouchableOpacity
-              onPress={() => handleEnablePermission(item)}
-              style={[
-                styles.enableButton,
-                isMandatory ? styles.enableButtonPrimary : styles.enableButtonSecondary,
-              ]}
-            >
-              <Ionicons
-                name={item.permanentlyDenied ? 'settings-outline' : 'shield-checkmark-outline'}
-                size={16}
-                color={isMandatory ? '#FFFFFF' : '#0284C7'}
-                style={{ marginRight: 6 }}
-              />
-              <Text
+            <>
+              <TouchableOpacity
+                onPress={() => handleEnablePermission(item)}
                 style={[
-                  styles.enableButtonText,
-                  isMandatory ? styles.enableButtonTextPrimary : styles.enableButtonTextSecondary,
+                  styles.enableButton,
+                  isMandatory ? styles.enableButtonPrimary : styles.enableButtonSecondary,
                 ]}
               >
-                {item.permanentlyDenied ? 'Open Settings' : 'Enable Permission'}
-              </Text>
-            </TouchableOpacity>
+                <Ionicons
+                  name={item.permanentlyDenied ? 'settings-outline' : 'shield-checkmark-outline'}
+                  size={16}
+                  color={isMandatory ? '#FFFFFF' : '#0284C7'}
+                  style={{ marginRight: 6 }}
+                />
+                <Text
+                  style={[
+                    styles.enableButtonText,
+                    isMandatory ? styles.enableButtonTextPrimary : styles.enableButtonTextSecondary,
+                  ]}
+                >
+                  {item.permanentlyDenied ? 'Open Settings' : 'Enable Permission'}
+                </Text>
+              </TouchableOpacity>
+
+              {!isMandatory && (
+                <View style={{ marginTop: 8 }}>
+                  <Text style={{ fontSize: 11.5, color: '#64748B', lineHeight: 16, marginBottom: 6 }}>
+                    {item.settingsGuidance}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={openAppInfoSettings}
+                    style={[styles.enableButton, styles.enableButtonSecondary]}
+                  >
+                    <Ionicons
+                      name="key-outline"
+                      size={15}
+                      color="#0284C7"
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={[styles.enableButtonText, styles.enableButtonTextSecondary]}>
+                      Unlock Restricted Settings (App Info)
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </>
           )}
         </View>
       </View>

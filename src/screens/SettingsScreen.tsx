@@ -29,6 +29,7 @@ import { FORMAT_GUIDE_ROWS } from '../services/excelScheduleLogic';
 import {
   inspectPermissionsStatus,
   openAndroidPermissionSettings,
+  openAppInfoSettings,
   PermissionId,
   PermissionsSnapshot,
   PermissionStatusItem,
@@ -1543,20 +1544,44 @@ export const SettingsScreen: React.FC = () => {
                     )}
 
                     {!item.isGranted && (
-                      <TouchableOpacity
-                        onPress={() => handlePermissionAction(item)}
-                        style={styles.permDashGrantBtn}
-                      >
-                        <Ionicons
-                          name={item.permanentlyDenied ? 'settings-outline' : 'shield-checkmark-outline'}
-                          size={15}
-                          color="#FFFFFF"
-                          style={{ marginRight: 6 }}
-                        />
-                        <Text style={styles.permDashGrantBtnText}>
-                          {item.permanentlyDenied ? 'Open Settings' : 'Grant Permission'}
-                        </Text>
-                      </TouchableOpacity>
+                      <>
+                        <TouchableOpacity
+                          onPress={() => handlePermissionAction(item)}
+                          style={styles.permDashGrantBtn}
+                        >
+                          <Ionicons
+                            name={item.permanentlyDenied ? 'settings-outline' : 'shield-checkmark-outline'}
+                            size={15}
+                            color="#FFFFFF"
+                            style={{ marginRight: 6 }}
+                          />
+                          <Text style={styles.permDashGrantBtnText}>
+                            {item.permanentlyDenied ? 'Open Settings' : 'Grant Permission'}
+                          </Text>
+                        </TouchableOpacity>
+
+                        {item.category === 'feature' && (
+                          <View style={{ marginTop: 8 }}>
+                            <Text style={[styles.permDashWhy, { color: subtextColor, fontSize: 11.5, marginBottom: 6 }]}>
+                              {item.settingsGuidance}
+                            </Text>
+                            <TouchableOpacity
+                              onPress={openAppInfoSettings}
+                              style={[styles.permDashGrantBtn, { backgroundColor: '#475569' }]}
+                            >
+                              <Ionicons
+                                name="key-outline"
+                                size={15}
+                                color="#FFFFFF"
+                                style={{ marginRight: 6 }}
+                              />
+                              <Text style={styles.permDashGrantBtnText}>
+                                Unlock Restricted Settings (App Info)
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+                      </>
                     )}
                   </View>
                 );
