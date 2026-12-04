@@ -13,7 +13,7 @@ interface TaskCardProps {
 }
 
 export const TaskCard: React.FC<TaskCardProps> = ({ occurrence }) => {
-  const { settings, setSelectedOccurrenceForProgress, currentTimeMinutes, selectedDate, openPomodoro } = useApp();
+  const { settings, setSelectedOccurrenceForProgress, openEditTask, currentTimeMinutes, selectedDate, openPomodoro } = useApp();
   const isDark = settings.theme === 'dark';
   const { task, status, progressPercentage, actualDisplay, scheduledStart, scheduledEnd } = occurrence;
 
@@ -124,6 +124,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ occurrence }) => {
         accessibilityRole="button"
         activeOpacity={0.88}
         onPress={() => setSelectedOccurrenceForProgress(occurrence)}
+        onLongPress={() => openEditTask(occurrence)}
         style={[
           styles.card,
           isDark ? styles.darkCard : styles.lightCard,
@@ -184,15 +185,25 @@ export const TaskCard: React.FC<TaskCardProps> = ({ occurrence }) => {
           </View>
 
           <View style={styles.cardActionsRow}>
+            <TouchableOpacity
+              testID={`btn-edit-task-${occurrence.id}`}
+              accessibilityLabel={`Edit ${task.title}`}
+              accessibilityRole="button"
+              onPress={() => openEditTask(occurrence)}
+              style={[styles.quickActionBtn, isDark ? styles.darkEditBtn : styles.lightEditBtn]}
+            >
+              <Ionicons name="create-outline" size={18} color={isDark ? '#CBD5E1' : '#475569'} />
+            </TouchableOpacity>
+
             {!isCompleted && !isCancelled && (
               <TouchableOpacity
                 testID={`btn-quick-pomodoro-${occurrence.id}`}
                 accessibilityLabel={`Start Pomodoro for ${task.title}`}
                 accessibilityRole="button"
                 onPress={() => openPomodoro(occurrence)}
-                style={[styles.quickPomodoroBtn, isDark ? styles.darkQuickPomodoro : styles.lightQuickPomodoro]}
+                style={[styles.quickActionBtn, isDark ? styles.darkQuickPomodoro : styles.lightQuickPomodoro]}
               >
-                <Ionicons name="timer-outline" size={19} color={isDark ? Palette.neon.cyan : '#2563EB'} />
+                <Ionicons name="timer-outline" size={18} color={isDark ? Palette.neon.cyan : '#2563EB'} />
               </TouchableOpacity>
             )}
 
@@ -290,15 +301,23 @@ const styles = StyleSheet.create({
   cardActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
-  quickPomodoroBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  quickActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
+  },
+  lightEditBtn: {
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+  },
+  darkEditBtn: {
+    backgroundColor: 'rgba(148, 163, 184, 0.12)',
+    borderColor: 'rgba(148, 163, 184, 0.25)',
   },
   lightQuickPomodoro: {
     backgroundColor: '#EFF6FF',
