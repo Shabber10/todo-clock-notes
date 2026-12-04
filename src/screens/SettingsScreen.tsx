@@ -21,6 +21,12 @@ import { ClayButton } from '../components/ClayButton';
 import * as db from '../database/db';
 import { testLockScreenAlarm } from '../services/nativeAlarmService';
 import {
+  exportCurrentTasksToExcel,
+  exportSampleExcelTemplate,
+  importTasksFromExcelFile,
+} from '../services/excelScheduleService';
+import { FORMAT_GUIDE_ROWS } from '../services/excelScheduleLogic';
+import {
   inspectPermissionsStatus,
   openAndroidPermissionSettings,
   PermissionId,
@@ -43,7 +49,7 @@ const REMINDER_OPTIONS = [5, 10, 15, 30];
 const DURATION_OPTIONS = [15, 30, 45, 60, 90];
 
 export const SettingsScreen: React.FC = () => {
-  const { settings, toggleTheme, updateSetting, refreshData, triggerAlarm } = useApp();
+  const { settings, selectedDate, toggleTheme, updateSetting, refreshData, triggerAlarm } = useApp();
   const isDark = settings.theme === 'dark';
 
   // Alarm & Sound state (persisted via updateSetting)
@@ -80,6 +86,8 @@ export const SettingsScreen: React.FC = () => {
   const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
   const [isDurationModalOpen, setIsDurationModalOpen] = useState(false);
   const [isPermissionsDashboardOpen, setIsPermissionsDashboardOpen] = useState(false);
+  const [isExcelFormatModalOpen, setIsExcelFormatModalOpen] = useState(false);
+  const [isExcelBusy, setIsExcelBusy] = useState(false);
   const [permissionsSnapshot, setPermissionsSnapshot] = useState<PermissionsSnapshot | null>(null);
   const [permDeniedMap, setPermDeniedMap] = useState<Partial<Record<PermissionId, boolean>>>({});
 
@@ -118,6 +126,66 @@ export const SettingsScreen: React.FC = () => {
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [tempName, setTempName] = useState(settings.userName || 'User');
   const [tempEmail, setTempEmail] = useState(settings.userEmail || '');
+
+  const handleImportExcel = async () => {
+    if (isExcelBusy) return;
+    setIsExcelBusy(true);
+    try {
+      const summary = await importTasksFromExcelFile(selectedDate);
+      if (summary.canceled) return;
+      if (summary.headerError) {
+        Alert.alert('Invalid Excel Format', summary.headerError, [
+          { text: 'View Format Guide', onPress: () => setIsExcelFormatModalOpen(true) },
+          { text: 'OK' },
+        ]);
+        return;
+      }
+      refreshData();
+      const skipNote =
+        summary.skippedRows.length > 0
+          ? `\n\nSkipped ${summary.skippedRows.length} row(s):\n` +
+            summary.skippedRows
+              .slice(0, 4)
+              .map((r) => `• Row ${r.rowNumber}: ${r.reason}`)
+              .join('\n')
+          : '';
+      Alert.alert(
+        'Excel Import Complete',
+        `Added ${summary.importedCount} new task(s) from "${summary.fileName || 'spreadsheet'}" without disturbing your existing tasks.${skipNote}`
+      );
+    } catch (err: any) {
+      Alert.alert('Import Failed', err?.message || 'Could not read the selected Excel/CSV file.');
+    } finally {
+      setIsExcelBusy(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (isExcelBusy) return;
+    setIsExcelBusy(true);
+    try {
+      const { count } = await exportCurrentTasksToExcel();
+      if (count === 0) {
+        Alert.alert('Exported Sample', 'No tasks found yet, so a sample schedule sheet was exported.');
+      }
+    } catch (err: any) {
+      Alert.alert('Export Failed', err?.message || 'Could not export schedule to Excel.');
+    } finally {
+      setIsExcelBusy(false);
+    }
+  };
+
+  const handleDownloadSampleExcel = async () => {
+    if (isExcelBusy) return;
+    setIsExcelBusy(true);
+    try {
+      await exportSampleExcelTemplate();
+    } catch (err: any) {
+      Alert.alert('Template Error', err?.message || 'Could not generate sample Excel template.');
+    } finally {
+      setIsExcelBusy(false);
+    }
+  };
 
   // Reset / Clear Data
   const handleClearCompleted = () => {
@@ -870,6 +938,91 @@ export const SettingsScreen: React.FC = () => {
         </View>
       </View>
 
+      {/* 6B. Excel Schedule Import & Export */}
+      <View style={[styles.glassCard, isDark ? styles.darkCard : styles.lightCard]}>
+        <View style={styles.specularLine} />
+        <View style={styles.cardHeaderRow}>
+          <View style={styles.titleIconRow}>
+            <Ionicons name="document-text-outline" size={18} color="#10B981" style={{ marginRight: 8 }} />
+            <Text style={[styles.sectionTitle, isDark ? styles.darkText : styles.lightText]}>
+              Excel Schedule Sync
+            </Text>
+          </View>
+          <Text style={[styles.badgeText, { color: '#10B981' }]}>.XLSX / .CSV</Text>
+        </View>
+
+        <Text style={[styles.triggerDesc, { color: subtextColor, marginBottom: 10 }]}>
+          Import tasks & timings from Excel without disturbing your existing tasks, or export your current schedule.
+        </Text>
+
+        <TouchableOpacity
+          testID="btn-import-excel"
+          accessibilityLabel="Import Tasks from Excel"
+          accessibilityRole="button"
+          disabled={isExcelBusy}
+          onPress={handleImportExcel}
+          style={styles.dataActionBtn}
+        >
+          <View style={styles.settingLeft}>
+            <Ionicons name="cloud-upload-outline" size={18} color="#10B981" style={{ marginRight: 10 }} />
+            <Text style={[styles.settingLabelText, isDark ? styles.darkText : styles.lightText]}>
+              Import Tasks from Excel (.xlsx / .csv)
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={subtextColor} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="btn-export-excel"
+          accessibilityLabel="Export Current Timings to Excel"
+          accessibilityRole="button"
+          disabled={isExcelBusy}
+          onPress={handleExportExcel}
+          style={styles.dataActionBtn}
+        >
+          <View style={styles.settingLeft}>
+            <Ionicons name="cloud-download-outline" size={18} color={accentColor} style={{ marginRight: 10 }} />
+            <Text style={[styles.settingLabelText, isDark ? styles.darkText : styles.lightText]}>
+              Export Current Timings to Excel
+            </Text>
+          </View>
+          <Ionicons name="share-outline" size={16} color={subtextColor} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="btn-download-sample-excel"
+          accessibilityLabel="Download Sample Excel Template"
+          accessibilityRole="button"
+          disabled={isExcelBusy}
+          onPress={handleDownloadSampleExcel}
+          style={styles.dataActionBtn}
+        >
+          <View style={styles.settingLeft}>
+            <Ionicons name="grid-outline" size={18} color="#F59E0B" style={{ marginRight: 10 }} />
+            <Text style={[styles.settingLabelText, isDark ? styles.darkText : styles.lightText]}>
+              Download Sample Excel Template
+            </Text>
+          </View>
+          <Ionicons name="download-outline" size={16} color={subtextColor} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="btn-view-excel-guide"
+          accessibilityLabel="View Required Excel Headings and Format"
+          accessibilityRole="button"
+          onPress={() => setIsExcelFormatModalOpen(true)}
+          style={[styles.dataActionBtn, { borderBottomWidth: 0 }]}
+        >
+          <View style={styles.settingLeft}>
+            <Ionicons name="information-circle-outline" size={18} color={accentColor} style={{ marginRight: 10 }} />
+            <Text style={[styles.settingLabelText, isDark ? styles.darkText : styles.lightText]}>
+              View Required Headings & Format Guide
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={subtextColor} />
+        </TouchableOpacity>
+      </View>
+
       {/* 7. Data Management & Storage */}
       <View style={[styles.glassCard, isDark ? styles.darkCard : styles.lightCard]}>
         <View style={styles.specularLine} />
@@ -1419,6 +1572,87 @@ export const SettingsScreen: React.FC = () => {
                 <Text style={[styles.permRecheckText, { color: accentColor }]}>
                   Recheck Permission Status
                 </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Excel Format Guide Modal */}
+      <Modal
+        visible={isExcelFormatModalOpen}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setIsExcelFormatModalOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, isDark ? styles.darkModalCard : styles.lightModalCard, { maxHeight: '82%' }]}>
+            <View style={styles.modalHeader}>
+              <View style={styles.titleIconRow}>
+                <Ionicons name="grid-outline" size={20} color="#10B981" style={{ marginRight: 8 }} />
+                <Text style={[styles.modalTitle, isDark ? styles.darkText : styles.lightText]}>
+                  Excel Column Headings
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityLabel="Close Excel Format Guide"
+                onPress={() => setIsExcelFormatModalOpen(false)}
+              >
+                <Ionicons name="close" size={22} color={subtextColor} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={[styles.triggerDesc, { color: subtextColor, marginBottom: 10 }]}>
+              Use these exact column headings in row 1 of your Excel/CSV file. Existing tasks are never overwritten.
+            </Text>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {FORMAT_GUIDE_ROWS.map((row) => (
+                <View
+                  key={row.Column}
+                  style={[
+                    styles.permDashItemCard,
+                    {
+                      backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC',
+                      borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0',
+                      marginBottom: 8,
+                    },
+                  ]}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={[styles.settingLabelText, { fontWeight: '700' }, isDark ? styles.darkText : styles.lightText]}>
+                      {row.Column}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        color: row.Required === 'Yes' ? '#EF4444' : '#10B981',
+                      }}
+                    >
+                      {row.Required === 'Yes' ? 'REQUIRED' : 'OPTIONAL'}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 12, color: accentColor, fontWeight: '600', marginTop: 3 }}>
+                    Example: {row.Format_Example}
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: subtextColor, marginTop: 2 }}>
+                    {row.Notes}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setIsExcelFormatModalOpen(false);
+                  handleDownloadSampleExcel();
+                }}
+                style={[styles.permDashGrantBtn, { flex: 1, backgroundColor: '#10B981', justifyContent: 'center' }]}
+              >
+                <Ionicons name="download-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                <Text style={styles.permDashGrantBtnText}>Download Sample .xlsx</Text>
               </TouchableOpacity>
             </View>
           </View>

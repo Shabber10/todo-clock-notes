@@ -21,6 +21,13 @@ import {
   parseOccurrenceTimestamp,
 } from '../services/appLockLogic';
 import { TaskOccurrence } from '../types';
+import {
+  buildScheduleWorkbookBytes,
+  normalizeExcelDate,
+  normalizeExcelTime,
+  parseScheduleWorkbook,
+  SAMPLE_SCHEDULE_ROWS,
+} from '../services/excelScheduleLogic';
 
 function makeOccurrence(overrides: Partial<TaskOccurrence> = {}): TaskOccurrence {
   return {
@@ -295,5 +302,52 @@ describe('appLockLogic', () => {
     assert.equal(computeCurrentlyEnforcedRules([overnightOcc], null, afterMidnightMs).length, 1);
   });
 });
+
+describe('excelScheduleLogic', () => {
+  it('normalizes 24h, 12h AM/PM, and Excel numeric fraction times', () => {
+    assert.equal(normalizeExcelTime('6:05'), '06:05');
+    assert.equal(normalizeExcelTime('6:30 AM'), '06:30');
+    assert.equal(normalizeExcelTime('2:15 PM'), '14:15');
+    assert.equal(normalizeExcelTime('12:00 AM'), '00:00');
+    assert.equal(normalizeExcelTime(0.25), '06:00');
+    assert.equal(normalizeExcelTime(0.75), '18:00');
+    assert.equal(normalizeExcelTime('invalid'), null);
+  });
+
+  it('normalizes ISO, DD/MM/YYYY, and Excel serial dates', () => {
+    assert.equal(normalizeExcelDate('2026-12-05', '2026-12-04'), '2026-12-05');
+    assert.equal(normalizeExcelDate('05/12/2026', '2026-12-04'), '2026-12-05');
+    assert.equal(normalizeExcelDate('', '2026-12-04'), '2026-12-04');
+    assert.equal(normalizeExcelDate(46361, '2026-12-04'), '2026-12-05');
+  });
+
+  it('builds and parses sample Excel schedule workbook cleanly', () => {
+    const bytes = buildScheduleWorkbookBytes(SAMPLE_SCHEDULE_ROWS);
+    const categories = [
+      { id: 'cat_study', name: 'Study', color: '#3B82F6', icon: 'book' },
+      { id: 'cat_health', name: 'Health', color: '#10B981', icon: 'fitness' },
+      { id: 'cat_personal', name: 'Personal', color: '#8B5CF6', icon: 'person' },
+    ];
+    const parsed = parseScheduleWorkbook(bytes, categories, '2026-12-04');
+    assert.equal(parsed.headerError, undefined);
+    assert.equal(parsed.skippedRows.length, 0);
+    assert.equal(parsed.items.length, 3);
+    assert.equal(parsed.items[0].task.title, 'Morning DSA Practice');
+    assert.equal(parsed.items[0].task.scheduledStart, '06:00');
+    assert.equal(parsed.items[0].task.scheduledEnd, '07:30');
+    assert.equal(parsed.items[0].task.categoryId, 'cat_study');
+    assert.equal(parsed.items[0].task.recurrence, 'daily');
+    assert.equal(parsed.items[2].task.measurementType, 'quantity');
+    assert.equal(parsed.items[2].task.measurementConfig.target, 20);
+  });
+
+  it('rejects spreadsheets missing required headings', () => {
+    const csv = new TextEncoder().encode('TaskName,Notes\nRead,Some note');
+    const parsed = parseScheduleWorkbook(csv, [], '2026-12-04');
+    assert.ok(parsed.headerError?.includes('Missing required headings'));
+    assert.equal(parsed.items.length, 0);
+  });
+});
+
 
 

@@ -564,3 +564,35 @@ export function setPermissionsSetupCompletedInDb(completed: boolean): void {
     [completed ? 'true' : 'false']
   );
 }
+
+export interface ExportableTaskRecord {
+  task: Task;
+  categoryName: string;
+  scheduledDate: string;
+}
+
+export function getAllTasksForExportFromDb(): ExportableTaskRecord[] {
+  const database = getDatabase();
+  const categories = getCategoriesFromDb();
+  const catMap = new Map(categories.map((c) => [c.id, c.name]));
+  const rawTasks = database.getAllSync<any>('SELECT * FROM tasks ORDER BY scheduledStart ASC;');
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+
+  return rawTasks.map((t) => {
+    const latestOcc = database.getFirstSync<{ scheduledDate: string }>(
+      'SELECT scheduledDate FROM occurrences WHERE taskId = ? ORDER BY scheduledDate DESC LIMIT 1;',
+      [t.id]
+    );
+    const task: Task = {
+      ...t,
+      measurementConfig: JSON.parse(t.measurementConfig || '{}'),
+      lockApps: Boolean(t.lockApps),
+      lockedApps: JSON.parse(t.lockedApps || '[]'),
+    };
+    return {
+      task,
+      categoryName: catMap.get(t.categoryId) || 'General',
+      scheduledDate: latestOcc?.scheduledDate || todayStr,
+    };
+  });
+}
