@@ -1082,7 +1082,7 @@ export const SettingsScreen: React.FC = () => {
               Consis<Text style={{ color: Palette.neon.cyan }}>Track</Text>
             </Text>
             <Text style={[styles.appVersionText, { color: subtextColor }]}>
-              Version 2.0.0 (Release APK)
+              Version 2.1.0 (Release APK)
             </Text>
             <Text style={[styles.appMetaText, { color: subtextColor }]}>
               Cyber Glass & Neon Clay Edition • React Native 0.86
