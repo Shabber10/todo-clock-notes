@@ -28,6 +28,11 @@ import {
   parseScheduleWorkbook,
   SAMPLE_SCHEDULE_ROWS,
 } from '../services/excelScheduleLogic';
+import {
+  computeFocusBuddyState,
+  formatRemainingCountdown,
+  updateFocusStreakStats,
+} from '../services/focusWellbeingLogic';
 
 function makeOccurrence(overrides: Partial<TaskOccurrence> = {}): TaskOccurrence {
   return {
@@ -346,6 +351,54 @@ describe('excelScheduleLogic', () => {
     const parsed = parseScheduleWorkbook(csv, [], '2026-12-04');
     assert.ok(parsed.headerError?.includes('Missing required headings'));
     assert.equal(parsed.items.length, 0);
+  });
+});
+
+describe('focusWellbeingLogic', () => {
+  it('increments focus streak across consecutive days and resets after gaps', () => {
+    const base = {
+      streakDays: 2,
+      lastFocusDate: '2026-12-06',
+      focusMinutesToday: 30,
+      focusMinutesDate: '2026-12-06',
+      totalFocusMinutes: 120,
+      sessionsCompleted: 4,
+    };
+
+    const nextDay = updateFocusStreakStats(base, 25, '2026-12-07', '2026-12-06');
+    assert.equal(nextDay.streakDays, 3);
+    assert.equal(nextDay.focusMinutesToday, 25);
+    assert.equal(nextDay.totalFocusMinutes, 145);
+    assert.equal(nextDay.sessionsCompleted, 5);
+
+    const sameDay = updateFocusStreakStats(nextDay, 15, '2026-12-07', '2026-12-06');
+    assert.equal(sameDay.streakDays, 3);
+    assert.equal(sameDay.focusMinutesToday, 40);
+
+    const afterGap = updateFocusStreakStats(nextDay, 0, '2026-12-10', '2026-12-09');
+    assert.equal(afterGap.streakDays, 0);
+    assert.equal(afterGap.focusMinutesToday, 0);
+  });
+
+  it('formats countdowns and computes Focus Buddy mood', () => {
+    assert.equal(formatRemainingCountdown(65_000, 0), '01:05');
+    assert.equal(formatRemainingCountdown(1_000, 5_000), '00:00');
+
+    const buddy = computeFocusBuddyState(
+      {
+        streakDays: 4,
+        lastFocusDate: '2026-12-07',
+        focusMinutesToday: 50,
+        focusMinutesDate: '2026-12-07',
+        totalFocusMinutes: 300,
+        sessionsCompleted: 8,
+      },
+      3,
+      '2026-12-07'
+    );
+    assert.equal(buddy.mood, 'energized');
+    assert.equal(buddy.levelLabel, 'Focus Builder');
+    assert.ok(buddy.message.includes('3 short-video traps'));
   });
 });
 

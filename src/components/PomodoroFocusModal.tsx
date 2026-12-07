@@ -7,7 +7,8 @@ import {
   TouchableOpacity,
   StatusBar,
   Platform,
-  Vibration
+  Vibration,
+  Alert
 } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +19,7 @@ import { useApp } from '../context/AppContext';
 import * as db from '../database/db';
 import { playCompletionChime } from '../services/nativeAlarmService';
 import { clearQuickUnlockForTask } from '../services/appLockService';
+import { recordFocusSessionMinutes } from '../services/regainService';
 
 interface PomodoroFocusModalProps {
   visible: boolean;
@@ -54,6 +56,9 @@ export const PomodoroFocusModal: React.FC<PomodoroFocusModalProps> = ({
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [completedSessions, setCompletedSessions] = useState<number>(0);
   const [selectedAmbient, setSelectedAmbient] = useState<string>('none');
+  const [strictModeEnabled, setStrictModeEnabled] = useState<boolean>(false);
+
+  const isStrictLocked = strictModeEnabled && isRunning && mode === 'focus' && timeLeft > 0;
 
   const totalDuration = MODE_DURATIONS[mode];
   const timerRef = useRef<any>(null);
@@ -114,10 +119,11 @@ export const PomodoroFocusModal: React.FC<PomodoroFocusModalProps> = ({
     if (mode === 'focus') {
       const nextCount = completedSessions + 1;
       setCompletedSessions(nextCount);
+      const addedMinutes = Math.round(MODE_DURATIONS.focus / 60);
+      recordFocusSessionMinutes(addedMinutes);
 
       // Record focus minutes into active task if present
       if (occurrence) {
-        const addedMinutes = Math.round(MODE_DURATIONS.focus / 60);
         const currentMins = occurrence.actualData?.actualMinutes ? Number(occurrence.actualData.actualMinutes) : 0;
         const newTotalMins = currentMins + addedMinutes;
         db.saveOccurrenceProgressInDb(
@@ -145,13 +151,36 @@ export const PomodoroFocusModal: React.FC<PomodoroFocusModalProps> = ({
     }
   };
 
+  const notifyStrictLock = () => {
+    Alert.alert(
+      'Strict Mode Locked',
+      `Your focus timer is locked for ${timeDisplay} remaining. Complete the session to unlock.`
+    );
+  };
+
+  const handleRequestClose = () => {
+    if (isStrictLocked) {
+      notifyStrictLock();
+      return;
+    }
+    onClose();
+  };
+
   const handleModeSwitch = (newMode: PomodoroMode) => {
+    if (isStrictLocked) {
+      notifyStrictLock();
+      return;
+    }
     setIsRunning(false);
     setMode(newMode);
     setTimeLeft(MODE_DURATIONS[newMode]);
   };
 
   const handleReset = () => {
+    if (isStrictLocked) {
+      notifyStrictLock();
+      return;
+    }
     setIsRunning(false);
     setTimeLeft(MODE_DURATIONS[mode]);
   };
@@ -196,7 +225,7 @@ export const PomodoroFocusModal: React.FC<PomodoroFocusModalProps> = ({
       animationType="slide"
       transparent={true}
       statusBarTranslucent={true}
-      onRequestClose={onClose}
+      onRequestClose={handleRequestClose}
     >
       <View style={[styles.overlay, isDark ? styles.darkOverlay : styles.lightOverlay]}>
         <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
@@ -207,10 +236,10 @@ export const PomodoroFocusModal: React.FC<PomodoroFocusModalProps> = ({
             testID="btn-close-pomodoro"
             accessibilityLabel="Close Pomodoro Focus"
             accessibilityRole="button"
-            onPress={onClose}
+            onPress={handleRequestClose}
             style={[styles.iconButton, isDark ? styles.darkPill : styles.lightPill]}
           >
-            <Ionicons name="close" size={20} color={isDark ? '#94A3B8' : '#64748B'} />
+            <Ionicons name={isStrictLocked ? "lock-closed" : "close"} size={20} color={isStrictLocked ? '#F59E0B' : (isDark ? '#94A3B8' : '#64748B')} />
           </TouchableOpacity>
 
           <View style={styles.sessionCounterBadge}>
@@ -337,6 +366,52 @@ export const PomodoroFocusModal: React.FC<PomodoroFocusModalProps> = ({
           })}
         </View>
 
+        {/* Strict Mode Toggle Pill */}
+        {mode === 'focus' && (
+          <TouchableOpacity
+            testID="btn-toggle-pomodoro-strict"
+            accessibilityLabel="Toggle Strict Mode"
+            accessibilityRole="button"
+            onPress={() => {
+              if (isStrictLocked) {
+                notifyStrictLock();
+                return;
+              }
+              setStrictModeEnabled(!strictModeEnabled);
+            }}
+            style={[
+              styles.ambientChip,
+              {
+                marginBottom: 14,
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                borderColor: strictModeEnabled ? '#F59E0B' : (isDark ? '#334155' : '#CBD5E1'),
+                backgroundColor: strictModeEnabled
+                  ? 'rgba(245, 158, 11, 0.14)'
+                  : (isDark ? 'rgba(255,255,255,0.04)' : '#F1F5F9'),
+              },
+            ]}
+          >
+            <Ionicons
+              name={strictModeEnabled ? 'lock-closed' : 'lock-open-outline'}
+              size={14}
+              color={strictModeEnabled ? '#F59E0B' : (isDark ? '#94A3B8' : '#64748B')}
+            />
+            <Text
+              style={[
+                styles.ambientLabel,
+                { color: strictModeEnabled ? '#F59E0B' : (isDark ? '#94A3B8' : '#64748B') },
+              ]}
+            >
+              {isStrictLocked
+                ? 'Strict Mode Active (Locked)'
+                : strictModeEnabled
+                ? 'Strict Mode: Lock Until Timer Ends'
+                : 'Strict Mode: Off'}
+            </Text>
+          </TouchableOpacity>
+        )}
+
         {/* Action Controls */}
         <View style={styles.actionsRow}>
           <TouchableOpacity
@@ -353,16 +428,24 @@ export const PomodoroFocusModal: React.FC<PomodoroFocusModalProps> = ({
           <ClayButton
             testID="btn-toggle-pomodoro-timer"
             accessibilityLabel={isRunning ? "Pause Focus Timer" : "Start Focus Timer"}
-            onPress={() => setIsRunning(!isRunning)}
+            onPress={() => {
+              if (isStrictLocked) {
+                notifyStrictLock();
+                return;
+              }
+              setIsRunning(!isRunning);
+            }}
             isDark={isDark}
             variant="accent"
-            glowColor={modeAccent}
+            glowColor={isStrictLocked ? '#F59E0B' : modeAccent}
             borderRadius={28}
             style={styles.playClayBtn}
           >
             <View style={styles.playBtnInner}>
-              <Ionicons name={isRunning ? "pause" : "play"} size={26} color="#FFFFFF" />
-              <Text style={styles.playBtnText}>{isRunning ? "Pause" : "Start Focus"}</Text>
+              <Ionicons name={isStrictLocked ? "lock-closed" : (isRunning ? "pause" : "play")} size={24} color="#FFFFFF" />
+              <Text style={styles.playBtnText}>
+                {isStrictLocked ? "Locked" : (isRunning ? "Pause" : "Start Focus")}
+              </Text>
             </View>
           </ClayButton>
 

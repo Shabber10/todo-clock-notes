@@ -2,6 +2,7 @@ import * as SQLite from 'expo-sqlite';
 import { Platform } from 'react-native';
 import { format, subDays, addDays } from 'date-fns';
 import { Category, Task, TaskOccurrence, Goal, Habit, AppSettings } from '../types';
+import { FocusBuddyStats, updateFocusStreakStats } from '../services/focusWellbeingLogic';
 
 let db: SQLite.SQLiteDatabase | null = null;
 
@@ -595,4 +596,37 @@ export function getAllTasksForExportFromDb(): ExportableTaskRecord[] {
       scheduledDate: latestOcc?.scheduledDate || todayStr,
     };
   });
+}
+
+export function getFocusBuddyStatsFromDb(): FocusBuddyStats {
+  const database = getDatabase();
+  const row = database.getFirstSync<{ value: string }>(
+    "SELECT value FROM app_settings WHERE key = 'focusBuddyStats';"
+  );
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const yesterdayStr = format(subDays(new Date(), 1), 'yyyy-MM-dd');
+  const defaultStats: FocusBuddyStats = {
+    streakDays: 0,
+    lastFocusDate: '',
+    focusMinutesToday: 0,
+    focusMinutesDate: todayStr,
+    totalFocusMinutes: 0,
+    sessionsCompleted: 0,
+  };
+  if (!row?.value) return defaultStats;
+  try {
+    const parsed = JSON.parse(row.value) as FocusBuddyStats;
+    return updateFocusStreakStats(parsed, 0, todayStr, yesterdayStr);
+  } catch {
+    return defaultStats;
+  }
+}
+
+export function recordFocusMinutesInDb(minutes: number): FocusBuddyStats {
+  const current = getFocusBuddyStatsFromDb();
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const yesterdayStr = format(subDays(new Date(), 1), 'yyyy-MM-dd');
+  const next = updateFocusStreakStats(current, minutes, todayStr, yesterdayStr);
+  updateSettingInDb('focusBuddyStats', JSON.stringify(next));
+  return next;
 }

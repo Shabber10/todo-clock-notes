@@ -48,13 +48,33 @@ export const BottomNavBar: React.FC = () => {
       >
         <Ionicons
           name={activeTab === 'track' ? 'bar-chart' : 'bar-chart-outline'}
-          size={24}
+          size={22}
           color={activeTab === 'track' ? activeColor : inactiveColor}
         />
         <Text style={[styles.navText, { color: activeTab === 'track' ? activeColor : inactiveColor }]}>
           Track
         </Text>
         {activeTab === 'track' && <View style={[styles.activeDot, { backgroundColor: activeColor }]} />}
+      </TouchableOpacity>
+
+      {/* 3. Focus & Wellbeing Tab */}
+      <TouchableOpacity
+        testID="btn-tab-focus"
+        accessibilityLabel="Focus Tab"
+        accessibilityRole="tab"
+        accessibilityState={{ selected: activeTab === 'focus' }}
+        onPress={() => setActiveTab('focus')}
+        style={styles.navItem}
+      >
+        <Ionicons
+          name={activeTab === 'focus' ? 'shield-checkmark' : 'shield-checkmark-outline'}
+          size={22}
+          color={activeTab === 'focus' ? activeColor : inactiveColor}
+        />
+        <Text style={[styles.navText, { color: activeTab === 'focus' ? activeColor : inactiveColor }]}>
+          Focus
+        </Text>
+        {activeTab === 'focus' && <View style={[styles.activeDot, { backgroundColor: activeColor }]} />}
       </TouchableOpacity>
 
       {/* 3. Center ADD Action Button (Tactile Clay Ball with Neon Glow) */}

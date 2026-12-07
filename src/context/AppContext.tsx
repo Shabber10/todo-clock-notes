@@ -6,7 +6,7 @@ import { checkTaskAlarms, markAlarmTriggered, TaskAlarm } from '../services/alar
 import { syncAlarmPreferences, syncTodayOccurrencesToNativeAlarms } from '../services/nativeAlarmService';
 import { syncAppLocksForOccurrences } from '../services/appLockService';
 
-export type NavTab = 'today' | 'track' | 'goals' | 'habits' | 'profile' | 'settings';
+export type NavTab = 'today' | 'track' | 'focus' | 'goals' | 'habits' | 'profile' | 'settings';
 
 interface AppContextType {
   selectedDate: string;

@@ -13,6 +13,7 @@ import { TodayScreen } from './src/screens/TodayScreen';
 import { TrackScreen } from './src/screens/TrackScreen';
 import { GoalsScreen } from './src/screens/GoalsScreen';
 import { HabitsScreen } from './src/screens/HabitsScreen';
+import { FocusScreen } from './src/screens/FocusScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { PermissionsGateScreen } from './src/screens/PermissionsGateScreen';
 import { AddTaskModal } from './src/components/AddTaskModal';
@@ -51,6 +52,7 @@ const MainNavigator: React.FC = () => {
       <View style={styles.screenContainer}>
         {activeTab === 'today' && <TodayScreen />}
         {activeTab === 'track' && <TrackScreen />}
+        {activeTab === 'focus' && <FocusScreen />}
         {activeTab === 'goals' && <GoalsScreen />}
         {activeTab === 'habits' && <HabitsScreen />}
         {(activeTab === 'settings' || activeTab === 'profile') && <SettingsScreen />}

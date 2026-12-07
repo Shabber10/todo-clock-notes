@@ -26,6 +26,12 @@ object AppLockStorage {
     private const val PREFS_NAME = "consistrack_app_lock_prefs"
     private const val KEY_RULES_JSON = "active_lock_rules"
     private const val KEY_QUICK_UNLOCKS_JSON = "quick_unlock_until_map"
+    private const val KEY_SHORTS_CONFIG_JSON = "short_video_blocker_config"
+    private const val KEY_SHORTS_TOTAL = "shorts_blocked_total"
+    private const val KEY_SHORTS_TODAY = "shorts_blocked_today"
+    private const val KEY_SHORTS_DATE = "shorts_blocked_date"
+    private const val KEY_STRICT_FOCUS_JSON = "strict_focus_session_json"
+    const val STRICT_FOCUS_TASK_ID = "strict_focus_session"
 
     private val CORE_PROTECTED_PACKAGES = setOf(
         "android",
@@ -71,7 +77,7 @@ object AppLockStorage {
     }
 
     fun grantQuickUnlock(context: Context, taskId: String, endTimeMillis: Long) {
-        if (taskId.isBlank()) return
+        if (taskId.isBlank() || taskId == STRICT_FOCUS_TASK_ID) return
         val now = System.currentTimeMillis()
         val until = if (endTimeMillis > now) endTimeMillis else now + 30L * 60L * 1000L
         val map = loadQuickUnlockMap(context).toMutableMap()
@@ -144,7 +150,7 @@ object AppLockStorage {
     fun getCurrentlyActiveRules(context: Context, nowMs: Long = System.currentTimeMillis()): List<AppLockRule> {
         pruneExpiredQuickUnlocks(context, nowMs)
         val quickUnlocks = loadQuickUnlockMap(context)
-        return loadRules(context).filter { rule ->
+        val rules = loadRules(context).filter { rule ->
             val quickUntil = quickUnlocks[rule.taskId] ?: 0L
             if (quickUntil > nowMs) {
                 return@filter false
@@ -154,6 +160,110 @@ object AppLockStorage {
                 nowMs >= rule.startTimeMillis &&
                 nowMs < rule.endTimeMillis
             rule.manualFocusActive || inScheduledWindow
+        }.toMutableList()
+
+        loadActiveStrictFocusRule(context, nowMs)?.let { rules.add(0, it) }
+        return rules
+    }
+
+    fun saveShortVideoConfig(context: Context, configJson: String) {
+        getPrefs(context).edit().putString(KEY_SHORTS_CONFIG_JSON, configJson).apply()
+    }
+
+    fun loadShortVideoConfig(context: Context): ShortVideoBlockerConfig {
+        val raw = getPrefs(context).getString(KEY_SHORTS_CONFIG_JSON, null) ?: return ShortVideoBlockerConfig()
+        return try {
+            val obj = JSONObject(raw)
+            ShortVideoBlockerConfig(
+                blockYouTubeShorts = obj.optBoolean("blockYouTubeShorts", false),
+                blockInstagramReels = obj.optBoolean("blockInstagramReels", false),
+                blockSnapchatSpotlight = obj.optBoolean("blockSnapchatSpotlight", false),
+                blockFacebookReels = obj.optBoolean("blockFacebookReels", false)
+            )
+        } catch (_: Exception) {
+            ShortVideoBlockerConfig()
+        }
+    }
+
+    fun recordShortVideoBlocked(context: Context) {
+        val prefs = getPrefs(context)
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val savedDate = prefs.getString(KEY_SHORTS_DATE, "") ?: ""
+        val currentToday = if (savedDate == today) prefs.getInt(KEY_SHORTS_TODAY, 0) else 0
+        val currentTotal = prefs.getInt(KEY_SHORTS_TOTAL, 0)
+        prefs.edit()
+            .putString(KEY_SHORTS_DATE, today)
+            .putInt(KEY_SHORTS_TODAY, currentToday + 1)
+            .putInt(KEY_SHORTS_TOTAL, currentTotal + 1)
+            .apply()
+    }
+
+    fun getShortVideoStats(context: Context): Pair<Int, Int> {
+        val prefs = getPrefs(context)
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val savedDate = prefs.getString(KEY_SHORTS_DATE, "") ?: ""
+        val todayCount = if (savedDate == today) prefs.getInt(KEY_SHORTS_TODAY, 0) else 0
+        val totalCount = prefs.getInt(KEY_SHORTS_TOTAL, 0)
+        return Pair(todayCount, totalCount)
+    }
+
+    fun startStrictFocusSession(
+        context: Context,
+        title: String,
+        packagesJson: String,
+        durationMinutes: Int
+    ): Long {
+        val now = System.currentTimeMillis()
+        val existingEnd = loadActiveStrictFocusRule(context, now)?.endTimeMillis ?: 0L
+        val requestedEnd = now + durationMinutes.coerceAtLeast(1) * 60_000L
+        // Timer-locked Strict Mode cannot be shortened once active
+        val finalEnd = maxOf(existingEnd, requestedEnd)
+
+        val obj = JSONObject().apply {
+            put("title", title.ifBlank { "Strict Focus Session" })
+            put("startTimeMillis", now)
+            put("endTimeMillis", finalEnd)
+            put("packages", JSONArray(packagesJson))
+        }
+        getPrefs(context).edit().putString(KEY_STRICT_FOCUS_JSON, obj.toString()).apply()
+        return finalEnd
+    }
+
+    fun loadActiveStrictFocusRule(context: Context, nowMs: Long = System.currentTimeMillis()): AppLockRule? {
+        val raw = getPrefs(context).getString(KEY_STRICT_FOCUS_JSON, null) ?: return null
+        return try {
+            val obj = JSONObject(raw)
+            val endMs = obj.optLong("endTimeMillis", 0L)
+            if (endMs <= nowMs) {
+                getPrefs(context).edit().remove(KEY_STRICT_FOCUS_JSON).apply()
+                return null
+            }
+            val startMs = obj.optLong("startTimeMillis", nowMs)
+            val title = obj.optString("title", "Strict Focus Session")
+            val arr = obj.optJSONArray("packages") ?: JSONArray()
+            val pkgs = mutableSetOf<String>()
+            val names = mutableMapOf<String, String>()
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val pkg = item.optString("packageName", "").trim()
+                val appName = item.optString("appName", pkg).trim()
+                if (pkg.isNotEmpty() && !isNeverBlockPackage(context, pkg)) {
+                    pkgs.add(pkg)
+                    names[pkg] = appName.ifEmpty { pkg }
+                }
+            }
+            if (pkgs.isEmpty()) return null
+            AppLockRule(
+                taskId = STRICT_FOCUS_TASK_ID,
+                taskTitle = "$title (Strict Mode)",
+                startTimeMillis = startMs,
+                endTimeMillis = endMs,
+                manualFocusActive = true,
+                lockedPackages = pkgs,
+                packageAppNames = names
+            )
+        } catch (_: Exception) {
+            null
         }
     }
 
