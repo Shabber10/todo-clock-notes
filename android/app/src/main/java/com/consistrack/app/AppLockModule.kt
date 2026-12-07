@@ -159,6 +159,65 @@ class AppLockModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
+    @ReactMethod
+    fun setShortVideoBlockerConfig(configJson: String, promise: Promise) {
+        try {
+            AppLockStorage.saveShortVideoConfig(reactContext, configJson)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("SHORTS_CFG_ERR", "Failed to save short-video blocker config", e)
+        }
+    }
+
+    @ReactMethod
+    fun getShortVideoBlockerStats(promise: Promise) {
+        try {
+            val cfg = AppLockStorage.loadShortVideoConfig(reactContext)
+            val (todayCount, totalCount) = AppLockStorage.getShortVideoStats(reactContext)
+            val map = Arguments.createMap().apply {
+                putBoolean("blockYouTubeShorts", cfg.blockYouTubeShorts)
+                putBoolean("blockInstagramReels", cfg.blockInstagramReels)
+                putBoolean("blockSnapchatSpotlight", cfg.blockSnapchatSpotlight)
+                putBoolean("blockFacebookReels", cfg.blockFacebookReels)
+                putInt("blockedToday", todayCount)
+                putInt("blockedTotal", totalCount)
+            }
+            promise.resolve(map)
+        } catch (e: Exception) {
+            promise.reject("SHORTS_STATS_ERR", "Failed to load short-video blocker stats", e)
+        }
+    }
+
+    @ReactMethod
+    fun startStrictFocusSession(title: String, packagesJson: String, durationMinutes: Int, promise: Promise) {
+        try {
+            val endMillis = AppLockStorage.startStrictFocusSession(
+                reactContext,
+                title,
+                packagesJson,
+                durationMinutes
+            )
+            promise.resolve(endMillis.toDouble())
+        } catch (e: Exception) {
+            promise.reject("STRICT_FOCUS_ERR", "Failed to start strict focus session", e)
+        }
+    }
+
+    @ReactMethod
+    fun getStrictFocusStatus(promise: Promise) {
+        try {
+            val activeRule = AppLockStorage.loadActiveStrictFocusRule(reactContext)
+            val map = Arguments.createMap().apply {
+                putBoolean("active", activeRule != null)
+                putDouble("endTimeMillis", activeRule?.endTimeMillis?.toDouble() ?: 0.0)
+                putString("title", activeRule?.taskTitle ?: "")
+            }
+            promise.resolve(map)
+        } catch (e: Exception) {
+            promise.reject("STRICT_STATUS_ERR", "Failed to inspect strict focus status", e)
+        }
+    }
+
     private fun drawableToBase64DataUri(drawable: Drawable): String {
         val size = 72
         val rawBitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
