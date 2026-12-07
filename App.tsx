@@ -22,6 +22,7 @@ import { MonthCalendarModal } from './src/components/MonthCalendarModal';
 
 import { TaskAlarmModal } from './src/components/TaskAlarmModal';
 import { PomodoroFocusModal } from './src/components/PomodoroFocusModal';
+import { SplashLaunchScreen } from './src/components/SplashLaunchScreen';
 
 // Keep runtime warnings visible during development/QA builds instead of suppressing LogBox
 
@@ -78,6 +79,7 @@ const MainNavigator: React.FC = () => {
 export default function App() {
   const [hasAllPermissions, setHasAllPermissions] = useState<boolean>(Platform.OS !== 'android');
   const [isInitializing, setIsInitializing] = useState<boolean>(Platform.OS === 'android');
+  const [showSplash, setShowSplash] = useState<boolean>(true);
 
   useEffect(() => {
     if (Platform.OS !== 'android') {
@@ -109,10 +111,13 @@ export default function App() {
     checkInitialPermissions();
   }, []);
 
-  if (isInitializing) {
+  if (isInitializing || showSplash) {
     return (
-      <View style={[styles.safeArea, { backgroundColor: '#F8FAFC' }]}>
-        <StatusBar barStyle="dark-content" backgroundColor="#F8FAFC" />
+      <View style={[styles.safeArea, { backgroundColor: '#080C16' }]}>
+        <SplashLaunchScreen
+          isReady={!isInitializing}
+          onFinish={() => setShowSplash(false)}
+        />
       </View>
     );
   }
